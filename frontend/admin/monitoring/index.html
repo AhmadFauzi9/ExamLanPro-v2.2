@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Ujian - ExamLAN Pro</title>
+    <!-- Local Vendor Assets (100% Offline LAN) -->
+    <script src="../../assets/vendor/tailwind/tailwind.js"></script>
+    <link rel="stylesheet" href="../../assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="../../assets/vendor/fonts/inter.css">
+    <link rel="stylesheet" href="../assets/css/guru.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe',
+                            500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 800: '#3730a3'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col m-0 p-0 overflow-x-hidden">
+
+    <!-- Modular Navbar Component -->
+    <div id="navbar-placeholder"></div>
+
+    <!-- Main Container -->
+    <main class="flex-grow w-full px-4 sm:px-6 lg:px-8 py-5">
+        <div class="grid grid-cols-1 md:grid-cols-[230px_minmax(0,1fr)] gap-5 items-start">
+            
+            <!-- Modular Sidebar Component -->
+            <div id="sidebar-placeholder" class="sticky top-20 z-20"></div>
+
+            <!-- Content Area: MONITORING UJIAN -->
+            <div class="space-y-4 min-w-0">
+
+                <!-- Alert Banner for Time Extension Requests -->
+                <div id="mon-extension-alert-banner" class="hidden bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-2xl flex items-center justify-between gap-3 shadow-2xs">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs animate-pulse">
+                            <i class="fa-solid fa-clock"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold text-xs" id="mon-extension-alert-text">Ada siswa meminta perpanjangan waktu!</p>
+                            <p class="text-[11px] text-rose-600">Siswa butuh tambahan waktu ujian karena kendala teknis.</p>
+                        </div>
+                    </div>
+                    <a href="../notifikasi/" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 shrink-0">
+                        <span>Kelola Permintaan</span>
+                        <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                    </a>
+                </div>
+                
+                <!-- Summary Metrics Cards (Clickable Filter) -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div onclick="filterByCardStatus('ALL')" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer hover:border-brand-300 transition">
+                        <p class="text-[11px] text-slate-500 font-semibold flex items-center gap-1.5">
+                            <i class="fa-solid fa-users text-slate-500"></i> Total Peserta
+                        </p>
+                        <p id="sum-total" class="text-2xl font-black text-slate-800 mt-1">0</p>
+                    </div>
+                    <div onclick="filterByCardStatus('WORKING')" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer hover:border-emerald-300 transition">
+                        <p class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Sedang Mengerjakan
+                        </p>
+                        <p id="sum-working" class="text-2xl font-black text-emerald-600 mt-1">0</p>
+                    </div>
+                    <div onclick="filterByCardStatus('STANDBY')" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer hover:border-sky-300 transition">
+                        <p class="text-[11px] text-sky-600 font-semibold flex items-center gap-1.5">
+                            <i class="fa-solid fa-right-to-bracket text-sky-500"></i> Login / Standby
+                        </p>
+                        <p id="sum-standby" class="text-2xl font-black text-sky-600 mt-1">0</p>
+                    </div>
+                    <div onclick="filterByCardStatus('FINISHED')" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer hover:border-purple-300 transition">
+                        <p class="text-[11px] text-purple-600 font-semibold flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-check text-purple-500"></i> Selesai
+                        </p>
+                        <p id="sum-finished" class="text-2xl font-black text-purple-600 mt-1">0</p>
+                    </div>
+                    <div onclick="filterByCardStatus('OFFLINE')" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer hover:border-rose-300 transition">
+                        <p class="text-[11px] text-rose-600 font-semibold flex items-center gap-1.5">
+                            <i class="fa-solid fa-triangle-exclamation text-rose-500"></i> Terputus
+                        </p>
+                        <p id="sum-offline" class="text-2xl font-black text-rose-600 mt-1">0</p>
+                    </div>
+                    <div onclick="filterByViolations()" id="card-violations" class="bg-white border border-rose-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer hover:border-rose-400 transition bg-rose-50/20" title="Klik untuk memfilter siswa yang melanggar">
+                        <p class="text-[11px] text-rose-700 font-bold flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-halved text-rose-600"></i> Pelanggaran
+                        </p>
+                        <p id="sum-violations" class="text-2xl font-black text-rose-600 mt-1">0</p>
+                    </div>
+                </div>
+
+                <!-- Page Header Card -->
+                <div class="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center text-lg font-bold shrink-0">
+                            <i class="fa-solid fa-tower-broadcast"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h2 class="font-bold text-slate-800 text-sm sm:text-base leading-tight">Monitoring Ujian (Live)</h2>
+                                <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Sedang Berlangsung
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Pantau kelancaran teknis & kejujuran siswa di lab secara real-time. Buka kunci sesi jika PC siswa hang/mati listrik.</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button" onclick="toggleModal('modal-mon-guide', true)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 transition flex items-center gap-1.5 shadow-2xs shrink-0">
+                            <i class="fa-solid fa-circle-question text-sky-600"></i>
+                            <span>Panduan Pengawas Lab</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Primary Quiz Selector & Token Control Banner -->
+                <div class="bg-gradient-to-r from-blue-50/80 via-sky-50/40 to-white p-3.5 sm:p-4 rounded-2xl border border-blue-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg font-bold shadow-xs shrink-0">
+                            <i class="fa-solid fa-file-circle-check"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <label for="mon-filter-quiz" class="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1">
+                                    <i class="fa-solid fa-bullseye text-[10px]"></i> Paket Ujian yang Dipantau:
+                                </label>
+                                <span id="mon-quiz-status-pill" class="hidden"></span>
+                            </div>
+                            <div class="relative max-w-xl">
+                                <select id="mon-filter-quiz" onchange="onMonQuizChange()" class="w-full pl-3 pr-8 py-2 rounded-xl border border-blue-300 bg-white font-bold text-xs sm:text-sm text-slate-800 shadow-2xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none cursor-pointer truncate">
+                                    <option value="ALL">Memuat daftar soal ujian...</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right side: Meta Info & Live Token Widget -->
+                    <div class="flex items-center gap-3 flex-wrap shrink-0 border-t lg:border-t-0 lg:border-l border-blue-200/70 pt-2.5 lg:pt-0 lg:pl-3.5">
+                        <div id="mon-quiz-meta-info" class="text-xs text-slate-600 flex items-center gap-2 flex-wrap"></div>
+                        <!-- Live Quiz Token Widget -->
+                        <div id="mon-quiz-token-widget" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-mono font-bold shadow-2xs transition shrink-0" title="Token Akses Siswa untuk Paket Ujian yang Sedang Dimonitoring">
+                            <i class="fa-solid fa-key text-[11px] text-blue-600"></i>
+                            <span id="mon-token-val" class="tracking-widest font-black text-xs sm:text-sm select-all">------</span>
+                            <button type="button" onclick="copyMonToken(this)" class="p-0.5 text-blue-600 hover:text-blue-900 transition focus:outline-none cursor-pointer" title="Salin Token">
+                                <i class="fa-regular fa-copy text-xs"></i>
+                            </button>
+                            <span id="mon-token-timer-box" class="ml-1 pl-1.5 border-l border-blue-200 text-[10px] sm:text-[11px] font-semibold text-blue-600 flex items-center gap-1 font-sans shrink-0" title="Sisa waktu sebelum token otomatis berganti">
+                                <i class="fa-regular fa-clock text-[10px]"></i>
+                                <span id="mon-token-countdown" class="font-bold">10:00</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Unified Filters, Sorting & Toolbar Action Buttons -->
+                <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <!-- Left: View -> Sort -> Filter -> Search Group -->
+                    <div class="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+                        <!-- 1. View (Angka Saja) default 20 -->
+                        <select id="mon-per-page" onchange="changeMonPerPage(this.value)" class="px-1.5 py-1.5 w-[60px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700 outline-none" title="Jumlah data per halaman">
+                            <option value="10" selected>10</option>
+                            <option value="20">20</option>
+                            <option value="30">30</option>
+                            <option value="40">40</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+
+                        <!-- 2. Sort (Short) -->
+                        <select id="mon-sort" onchange="handleMonFilter()" class="px-1.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700 outline-none font-medium" title="Pengurutan data">
+                            <option value="date_desc">Terbaru</option>
+                            <option value="date_asc">Terlama</option>
+                            <option value="score_desc">Nilai ↑</option>
+                            <option value="score_asc">Nilai ↓</option>
+                            <option value="nis_asc">NIS (0-9)</option>
+                            <option value="nis_desc">NIS (9-0)</option>
+                            <option value="name_asc">Nama (A-Z)</option>
+                            <option value="name_desc">Nama (Z-A)</option>
+                        </select>
+
+                        <!-- 3. Filter Status -->
+                        <select id="mon-filter-status" onchange="handleMonFilter()" class="px-1.5 py-1.5 w-[100px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700 outline-none font-medium" title="Filter Status Peserta">
+                            <option value="ALL">Status</option>
+                            <option value="WORKING">Mengerjakan</option>
+                            <option value="STANDBY">Login / Standby</option>
+                            <option value="OFFLINE">Terputus / Offline</option>
+                            <option value="TIME_OVER">Waktu Habis</option>
+                            <option value="FINISHED">Selesai</option>
+                        </select>
+
+                        <!-- 4. Filter Tingkat / Kelas -->
+                        <select id="mon-filter-class" onchange="onMonClassFilterChange()" class="px-1.5 py-1.5 w-[75px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700 outline-none font-medium cursor-pointer truncate" title="Filter Tingkat / Kelas (7, 8, 9 / VII, VIII, IX)">
+                            <option value="ALL">Kelas</option>
+                        </select>
+
+                        <!-- 5. Filter Bagian / Rombel -->
+                        <select id="mon-filter-section" onchange="onMonSectionFilterChange()" class="px-1.5 py-1.5 w-[75px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700 outline-none font-medium cursor-pointer truncate" title="Filter Bagian / Rombel (A, B, C, ... M)">
+                            <option value="ALL">Bagian</option>
+                        </select>
+
+                        <!-- 5. Search Input -->
+                        <div class="relative min-w-[160px] sm:min-w-[200px] flex-1">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                            <input id="mon-search-input" type="text" oninput="handleMonFilter()" placeholder="Cari NIS, nama, atau kelas..." class="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-brand-500 outline-none text-xs text-slate-800 transition">
+                        </div>
+                    </div>
+
+                    <!-- Right: Toolbar Action Buttons (Icon Only with Tooltip) -->
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        
+                        <label class="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200 cursor-pointer mr-1" title="Perbarui data otomatis tiap 5 detik (Heartbeat)">
+                            <input type="checkbox" id="auto-refresh-toggle" onchange="toggleAutoRefresh(this.checked)" checked class="w-3.5 h-3.5 rounded text-brand-600 focus:ring-brand-500">
+                            <span class="font-semibold text-[11px] flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Live (5s)
+                            </span>
+                        </label>
+                        
+                        <!-- Hapus Terpilih (Menyatu dengan Jumlah Terpilih) -->
+                        <button type="button" id="btn-delete-selected-mon" onclick="deleteSelectedMonitoring()" disabled class="btn-icon bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed transition" title="Pilih peserta untuk menghapus sesi">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                            <span id="monitoring-selected-label" class="hidden text-xs font-bold">Hapus</span>
+                            <span id="monitoring-selected-badge" class="hidden px-1.5 py-0.5 rounded-md bg-white/25 text-white text-[10px] font-black leading-none">0 dipilih</span>
+                        </button>
+
+                        <button type="button" onclick="loadMonitoringData()" class="btn-icon border border-slate-300 text-slate-700 hover:bg-slate-50 transition" title="Muat Ulang Data Monitoring">
+                            <i class="fa-solid fa-arrows-rotate text-xs"></i>
+                        </button>
+
+                        <button type="button" onclick="confirmClearAllSessions()" class="btn-icon border border-rose-200 text-rose-600 hover:bg-rose-50 transition" title="Bersihkan Semua Data Monitoring">
+                            <i class="fa-solid fa-broom text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Monitoring Table Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+                    <div class="overflow-x-auto custom-scrollbar">
+                        <table class="w-full text-left text-xs border-collapse compact-table">
+                            <thead class="bg-slate-100 uppercase font-bold text-slate-600 tracking-wider">
+                                <tr>
+                                    <th class="w-10 text-center">
+                                        <input id="select-all-monitoring" type="checkbox" onchange="toggleSelectAllMonitoring(this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer" title="Pilih Semua Peserta">
+                                    </th>
+                                    <th class="w-10 text-center">No</th>
+                                    <th>NIS</th>
+                                    <th class="min-w-[170px] whitespace-nowrap">Nama Siswa</th>
+                                    <th class="text-center whitespace-nowrap">Tipe Ujian</th>
+                                    <th>Kelas</th>
+                                    <th class="text-center">Status Kehadiran</th>
+                                    <th class="text-center whitespace-nowrap" title="Status Pelanggaran / Curang Siswa">Pelanggaran</th>
+                                    <th class="text-center min-w-[130px]">Progres Siswa</th>
+                                    <th class="min-w-[100px]">Sisa Waktu</th>
+                                    <th>Terakhir Aktif</th>
+                                    <th class="w-20 text-center whitespace-nowrap">Aksi Guru</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monitoring-tbody" class="divide-y divide-slate-100">
+                                <tr>
+                                    <td colspan="12" class="p-8 text-center text-slate-400">
+                                        <i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat data monitoring real-time...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination -->
+                    <div id="mon-pagination-container" class="p-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                        <div id="mon-page-info">Menampilkan 0 dari 0 peserta</div>
+                        <div id="mon-pagination" class="flex items-center gap-1"></div>
+                    </div>
+                </div>
+
+                <!-- SECTION 2: STATUS SERVER DIAGNOSTICS -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                    <div class="flex items-center justify-between border-b pb-2">
+                        <h3 class="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-server text-brand-600"></i> Status Diagnostik Server & Koneksi Jaringan
+                        </h3>
+                        <button type="button" onclick="loadSystemStatus()" class="text-xs text-brand-600 hover:text-brand-800 font-bold flex items-center gap-1">
+                            <i class="fa-solid fa-stethoscope text-[11px]"></i> Cek Sekarang
+                        </button>
+                    </div>
+                    <div id="system-status-summary" role="status" aria-live="polite" class="text-xs text-slate-600">Menunggu pemeriksaan server...</div>
+                    <div id="system-status-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+                        <p class="text-slate-400 text-xs">Memeriksa status server...</p>
+                    </div>
+                </div>
+
+                <!-- MODAL PANDUAN PENGAWAS LAB (PERBEDAAN MONITORING VS HASIL UJIAN) -->
+                <div id="modal-mon-guide" class="hidden fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[99] flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
+                        <div class="flex items-center justify-between border-b pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold text-base">
+                                    <i class="fa-solid fa-circle-question"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-slate-800 text-sm">Panduan Pengawas Lab Komputer</h3>
+                                    <p class="text-[11px] text-slate-500">Kapan menggunakan Monitoring Ujian vs Hasil Ujian & Penanganan Kendala</p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="toggleModal('modal-mon-guide', false)" class="text-slate-400 hover:text-slate-600 p-1">
+                                <i class="fa-solid fa-xmark text-lg"></i>
+                            </button>
+                        </div>
+
+                        <!-- Perbedaan Tabel -->
+                        <div class="space-y-2 text-xs">
+                            <h4 class="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                                <i class="fa-solid fa-table-columns text-brand-600"></i> Tabel Perbedaan Utama:
+                            </h4>
+                            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                                <table class="w-full text-left text-[11px] border-collapse">
+                                    <thead class="bg-slate-100 font-bold text-slate-700">
+                                        <tr>
+                                            <th class="p-2 border-b border-r border-slate-200">Poin Perbedaan</th>
+                                            <th class="p-2 border-b border-r border-slate-200 text-sky-700 bg-sky-50/50">Monitoring Ujian (Live)</th>
+                                            <th class="p-2 border-b text-indigo-700 bg-indigo-50/50">Hasil Ujian (Rekap/Pasca)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100 text-slate-600">
+                                        <tr>
+                                            <td class="p-2 font-bold bg-slate-50 border-r border-slate-200">Kapan Digunakan?</td>
+                                            <td class="p-2 border-r border-slate-200">Saat jam ujian berlangsung di lab komputer.</td>
+                                            <td class="p-2">Setelah ujian selesai dikumpulkan oleh siswa.</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-2 font-bold bg-slate-50 border-r border-slate-200">Tujuan Utama</td>
+                                            <td class="p-2 border-r border-slate-200">Mengawasi kelancaran teknis & kejujuran siswa secara real-time.</td>
+                                            <td class="p-2">Menganalisis nilai, mencetak rekap skor, dan evaluasi butir soal.</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-2 font-bold bg-slate-50 border-r border-slate-200">Sifat Data</td>
+                                            <td class="p-2 border-r border-slate-200">Real-time (Live): Memperbarui otomatis tiap 5 detik (Heartbeat).</td>
+                                            <td class="p-2">Permanen / Arsip: Nilai akhir resmi tersimpan di database.</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-2 font-bold bg-slate-50 border-r border-slate-200">Informasi Ditampilkan</td>
+                                            <td class="p-2 border-r border-slate-200">
+                                                • Status kehadiran (Mengerjakan, Standby, Terputus, Waktu Habis)<br>
+                                                • Progres siswa (contoh: 12 dari 25)<br>
+                                                • Sisa waktu pengerjaan countdown<br>
+                                                • Terakhir aktif (5 dtk lalu)
+                                            </td>
+                                            <td class="p-2">
+                                                • Nilai akhir angka (contoh: 88, 75, 92)<br>
+                                                • Jumlah Benar & Salah<br>
+                                                • Waktu submit pengerjaan<br>
+                                                • Lembar rincian jawaban per butir soal
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td class="p-2 font-bold bg-slate-50 border-r border-slate-200">Tindakan / Aksi Guru</td>
+                                            <td class="p-2 border-r border-slate-200">
+                                                • <b>Reset Sesi</b>: Buka kunci sesi jika PC siswa hang/mati listrik agar siswa bisa login lagi tanpa hilang jawaban.<br>
+                                                • Pantau siswa yang kabur/tutup browser (status jadi Offline).<br>
+                                                • Kumpulkan Paksa jika waktu habis.
+                                            </td>
+                                            <td class="p-2">
+                                                • Export Nilai ke Excel/PDF untuk buku rapor.<br>
+                                                • Tampilkan/Sembunyikan Pembahasan siswa.<br>
+                                                • Lihat Lembar Rincian Jawaban.<br>
+                                                • Izinkan Remedial / Ujian Ulang.
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Contoh Kasus Nyata -->
+                        <div class="space-y-2 bg-amber-50/60 p-3 rounded-xl border border-amber-200 text-xs">
+                            <h4 class="font-bold text-amber-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-lightbulb text-amber-600"></i> Contoh Kasus Nyata di Ruang Ujian:
+                            </h4>
+                            <div class="space-y-1.5 text-slate-700 text-[11px] leading-relaxed">
+                                <p><b>1. Kasus Komputer Mati Listrik / Kabel Tersenggol:</b><br>
+                                Ujian berjalan 20 menit, PC Ahmad tiba-tiba mati karena kabel power tersenggol. Setelah PC dinyalakan lagi, Ahmad terkunci tidak bisa login. Guru membuka <b>Monitoring Ujian</b>, melihat status Ahmad <i>'Terputus'</i>, lalu klik tombol <b>Reset Sesi</b>. Ahmad langsung bisa login kembali dan <u>melanjutkan ujian dari nomor terakhir tanpa hilang jawaban</u>.</p>
+                                <p><b>2. Kasus Penilaian & Buku Rapor:</b><br>
+                                Waktu ujian selesai. Guru ingin mencatat nilai atau evaluasi kurikulum. Guru membuka <b>Hasil Ujian</b>, melihat daftar nilai satu kelas, lalu klik <b>Export Excel / Cetak PDF</b>.</p>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end pt-2 border-t">
+                            <button type="button" onclick="toggleModal('modal-mon-guide', false)" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition">Tutup</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL RINCIAN PELANGGARAN / KECURANGAN SISWA -->
+                <div id="modal-violation-detail" class="hidden fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[100] flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
+                        <!-- Header -->
+                        <div class="flex items-start justify-between border-b pb-3 shrink-0">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg font-bold shrink-0">
+                                    <i class="fa-solid fa-triangle-exclamation"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                                        <span>Log Deteksi Kecurangan</span>
+                                        <span id="vmodal-badge-count" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-rose-500 text-white">0x Curang</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">
+                                        <strong id="vmodal-student-name" class="text-slate-700">Nama Siswa</strong> • NIS: <span id="vmodal-student-nis" class="font-mono font-bold text-brand-600">000000</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <button type="button" onclick="closeViolationModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                                <i class="fa-solid fa-xmark text-lg"></i>
+                            </button>
+                        </div>
+
+                        <!-- Alert Notice -->
+                        <div class="bg-rose-50/80 border border-rose-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-rose-900 shrink-0">
+                            <i class="fa-solid fa-shield-halved text-rose-600 text-sm mt-0.5 shrink-0"></i>
+                            <div class="space-y-0.5">
+                                <p class="font-bold">Aktivitas Mencurigakan Terekam Otomatis</p>
+                                <p class="text-[11px] text-rose-700 leading-relaxed">
+                                    Sistem anti-cheat ExamLAN mendeteksi setiap saat siswa beralih tab, meminimalkan browser, membuka aplikasi lain, keluar dari mode layar penuh (fullscreen), atau menekan tombol pintasan.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Body: Scrollable Log Timeline -->
+                        <div class="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-2.5 min-h-[180px]" id="vmodal-log-container">
+                            <!-- Populated dynamically -->
+                            <div class="p-6 text-center text-slate-400">
+                                <i class="fa-solid fa-spinner fa-spin text-xl mb-2 text-rose-500"></i>
+                                <p class="text-xs">Memuat riwayat kecurangan siswa...</p>
+                            </div>
+                        </div>
+
+                        <!-- Footer Actions -->
+                        <div class="flex items-center justify-between pt-3 border-t border-slate-100 shrink-0">
+                            <button type="button" id="vmodal-btn-reset" onclick="resetCurrentStudentViolations()" class="px-3.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs" title="Reset hitungan kecurangan siswa ini menjadi 0 jika merupakan toleransi">
+                                <i class="fa-solid fa-rotate-left text-xs"></i> <span>Reset Pelanggaran</span>
+                            </button>
+                            <button type="button" onclick="closeViolationModal()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition">
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Scripts -->
+    <script src="../assets/js/guru-core.js"></script>
+    <script src="../assets/js/modular-nav.js"></script>
+    <script>
+        let rawMonitoring = [];
+        let filteredMonitoring = [];
+        let monQuizzes = [];
+        let selectedMonNis = new Set();
+        let monPerPage = 20;
+        let monCurrentPage = 1;
+        let autoRefreshTimer = null;
+        let lastClassesSignature = '';
+        let lastQuizzesSignature = '';
+        let monTokenCountdownInterval = null;
+        let lastSystemStatusSuccess = null;
+        let systemStatusBusy = false;
+
+        window.onDataLoaded = async () => {
+            populateFilterDropdowns();
+            await loadMonitoringData();
+            await loadSystemStatus();
+        };
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            setInterval(() => { if (isServerAuthenticated) loadSystemStatus(); }, 15000);
+            const ok = await checkServerSession(window.onDataLoaded);
+            if (ok) {
+                populateFilterDropdowns();
+                await loadMonitoringData();
+                await loadSystemStatus();
+                toggleAutoRefresh(true);
+            }
+        });
+
+        // Parser Kelas & Bagian (Selaras dengan Halaman Data Siswa dan Hasil Ujian)
+        function parseStudentClass(classStr) {
+            if (!classStr) return { level: '', section: '', raw: '' };
+            const str = String(classStr).trim();
+            const clean = str.replace(/\s+/g, ' ');
+            const m = clean.match(/^(IX|VIII|VII|X|XI|XII|12|11|10|[789])(?:\s*[-_.]?\s*(.*))?$/i);
+            if (m) {
+                let level = m[1].toUpperCase();
+                let romanMap = { '7': 'VII', '8': 'VIII', '9': 'IX', '10': 'X', '11': 'XI', '12': 'XII' };
+                if (romanMap[level]) level = romanMap[level];
+                let rem = (m[2] || '').trim();
+                let section = '';
+                if (rem) {
+                    const secMatch = rem.match(/^([A-Za-z0-9]+)(?:\s*\(.*\))?$/);
+                    if (secMatch) {
+                        section = secMatch[1].trim().toUpperCase();
+                    } else {
+                        section = rem.replace(/\s*\(.*\)$/, '').trim().toUpperCase();
+                    }
+                }
+                return { level, section, raw: str };
+            }
+            return { level: clean, section: '', raw: str };
+        }
+
+        function sortClassLevels(a, b) {
+            const order = { 'VII': 7, '7': 7, 'VIII': 8, '8': 8, 'IX': 9, '9': 9, 'X': 10, '10': 10, 'XI': 11, '11': 11, 'XII': 12, '12': 12 };
+            const rankA = order[a] || 99;
+            const rankB = order[b] || 99;
+            if (rankA !== rankB) return rankA - rankB;
+            return a.localeCompare(b, undefined, { numeric: true });
+        }
+
+        function isStudentInClassFilter(studentClass, fLevel, fSection) {
+            if (!fLevel || fLevel === 'all' || fLevel === 'ALL') {
+                if (!fSection || fSection === 'all' || fSection === 'ALL') return true;
+                const p = parseStudentClass(studentClass);
+                return p.section === fSection;
+            }
+            const p = parseStudentClass(studentClass);
+            if (p.level !== fLevel) return false;
+            if (fSection && fSection !== 'all' && fSection !== 'ALL') {
+                return p.section === fSection;
+            }
+            return true;
+        }
+
+        function onMonClassFilterChange() {
+            populateFilterDropdowns();
+            updateSummaryCounts();
+            handleMonFilter();
+        }
+
+        function onMonSectionFilterChange() {
+            updateSummaryCounts();
+            handleMonFilter();
+        }
+
+        function populateFilterDropdowns() {
+            const classSelect = document.getElementById('mon-filter-class');
+            const sectionSelect = document.getElementById('mon-filter-section');
+            const quizSelect = document.getElementById('mon-filter-quiz');
+            if (!classSelect && !quizSelect) return;
+
+            const activeDb = window.dbData || (typeof dbData !== 'undefined' ? dbData : null);
+
+            // 1. Populasi Filter Kelas & Bagian
+            if (classSelect) {
+                const currentClass = classSelect.value || 'ALL';
+                const currentSection = sectionSelect ? (sectionSelect.value || 'ALL') : 'ALL';
+
+                const rawClasses = [];
+                if (activeDb && Array.isArray(activeDb.students)) {
+                    activeDb.students.forEach(s => {
+                        const c = (s && s.class ? String(s.class).trim() : '');
+                        if (c && c !== '-') rawClasses.push(c);
+                    });
+                }
+                if (Array.isArray(rawMonitoring)) {
+                    rawMonitoring.forEach(m => {
+                        const c = (m && m.class ? String(m.class).trim() : '');
+                        if (c && c !== '-') rawClasses.push(c);
+                    });
+                }
+
+                const parsedList = rawClasses.map(c => parseStudentClass(c));
+                const levels = Array.from(new Set(parsedList.map(p => p.level).filter(Boolean))).sort(sortClassLevels);
+
+                const availableSections = Array.from(new Set(
+                    parsedList
+                        .filter(p => currentClass === 'ALL' || p.level === currentClass)
+                        .map(p => p.section)
+                        .filter(Boolean)
+                )).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+                classSelect.innerHTML = '<option value="ALL">Kelas</option>' + levels.map(c => `
+                    <option value="${escapeHtml(c)}" ${c === currentClass ? 'selected' : ''}>${escapeHtml(c)}</option>
+                `).join('');
+
+                if (sectionSelect) {
+                    const sectionValid = availableSections.includes(currentSection);
+                    sectionSelect.innerHTML = '<option value="ALL">Bagian</option>' + availableSections.map(s => `
+                        <option value="${escapeHtml(s)}" ${s === currentSection && sectionValid ? 'selected' : ''}>${escapeHtml(s)}</option>
+                    `).join('');
+                    if (!sectionValid && currentSection !== 'ALL') {
+                        sectionSelect.value = 'ALL';
+                    }
+                }
+            }
+
+            // 2. Populasi Filter Soal Ujian (Primary Quiz Selector)
+            if (quizSelect) {
+                const quizzes = (monQuizzes && monQuizzes.length) ? monQuizzes : ((activeDb && Array.isArray(activeDb.questions)) ? activeDb.questions : []);
+                const quizMap = new Map();
+                quizzes.forEach(q => {
+                    if (q && q.id) {
+                        quizMap.set(String(q.id).trim(), {
+                            title: String(q.title || q.id).trim(),
+                            status: q.status || 'INACTIVE',
+                            quiz: q
+                        });
+                    }
+                });
+                if (Array.isArray(rawMonitoring)) {
+                    rawMonitoring.forEach(m => {
+                        if (m && m.quiz_id) {
+                            const qid = String(m.quiz_id).trim();
+                            if (!quizMap.has(qid)) {
+                                quizMap.set(qid, {
+                                    title: String(m.quiz_title || qid).trim(),
+                                    status: 'UNKNOWN',
+                                    quiz: null
+                                });
+                            }
+                        }
+                    });
+                }
+
+                const signature = [...quizMap.entries()].map(e => e[0] + ':' + e[1].title + ':' + e[1].status).join('||');
+                if (signature !== lastQuizzesSignature || quizSelect.options.length <= 1) {
+                    lastQuizzesSignature = signature;
+                    const currentQuiz = quizSelect.value || '';
+                    let quizHtml = '';
+
+                    if (quizMap.size === 0) {
+                        quizHtml = `<option value="ALL">Belum ada paket kuis</option>`;
+                    } else {
+                        quizMap.forEach((info, id) => {
+                            const activeMark = info.status === 'ACTIVE' ? ' 🟢 [Aktif]' : '';
+                            quizHtml += `<option value="${escapeHtml(id)}">${escapeHtml(info.title)}${activeMark}</option>`;
+                        });
+                        quizHtml += `<option value="ALL">🌐 Semua Paket Ujian (Campur)</option>`;
+                    }
+                    quizSelect.innerHTML = quizHtml;
+
+                    // Opsi 1: Otomatis memilih paket aktif teratas / terbaru jika belum dipilih
+                    if (currentQuiz && currentQuiz !== 'ALL' && quizMap.has(currentQuiz)) {
+                        quizSelect.value = currentQuiz;
+                    } else if (quizMap.size > 0) {
+                        let autoTarget = null;
+                        for (const [id, info] of quizMap.entries()) {
+                            if (info.status === 'ACTIVE') {
+                                autoTarget = id;
+                                break;
+                            }
+                        }
+                        if (!autoTarget && Array.isArray(rawMonitoring)) {
+                            const workingStudent = rawMonitoring.find(m => m.status === 'WORKING' && m.quiz_id);
+                            if (workingStudent) autoTarget = String(workingStudent.quiz_id).trim();
+                        }
+                        if (!autoTarget) {
+                            autoTarget = quizMap.keys().next().value;
+                        }
+                        quizSelect.value = autoTarget || 'ALL';
+                    } else {
+                        quizSelect.value = 'ALL';
+                    }
+                    updateMonitoringQuizMeta();
+                }
+            }
+        }
+
+        function onMonQuizChange() {
+            updateMonitoringQuizMeta();
+            updateMonitoringTokenWidget();
+            updateSummaryCounts({});
+            handleMonFilter();
+        }
+
+        function updateMonitoringQuizMeta() {
+            const quizSelect = document.getElementById('mon-filter-quiz');
+            const metaContainer = document.getElementById('mon-quiz-meta-info');
+            const statusPill = document.getElementById('mon-quiz-status-pill');
+            if (!quizSelect) return;
+
+            const selectedVal = quizSelect.value;
+            const activeDb = window.dbData || (typeof dbData !== 'undefined' ? dbData : null);
+            const quizzes = (monQuizzes && monQuizzes.length) ? monQuizzes : ((activeDb && Array.isArray(activeDb.questions)) ? activeDb.questions : []);
+
+            if (selectedVal === 'ALL') {
+                if (statusPill) {
+                    statusPill.className = "inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200";
+                    statusPill.innerHTML = '<i class="fa-solid fa-layer-group text-[9px]"></i> Semua Paket';
+                    statusPill.classList.remove('hidden');
+                }
+                if (metaContainer) {
+                    metaContainer.innerHTML = `<span class="text-slate-500 font-medium text-xs"><i class="fa-solid fa-list-check mr-1 text-slate-400"></i>${quizzes.length} Paket Terdaftar</span>`;
+                }
+                return;
+            }
+
+            const targetQuiz = quizzes.find(q => String(q.id).trim() === selectedVal.trim());
+            if (targetQuiz) {
+                const isActive = (targetQuiz.status === 'ACTIVE');
+                if (statusPill) {
+                    statusPill.className = `inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}`;
+                    statusPill.innerHTML = isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Sedang Aktif' : '<i class="fa-solid fa-pause text-[9px]"></i> Nonaktif';
+                    statusPill.classList.remove('hidden');
+                }
+                if (metaContainer) {
+                    const dur = targetQuiz.duration ? `${targetQuiz.duration} Menit` : null;
+                    const qCount = targetQuiz.questions_count || (Array.isArray(targetQuiz.items) ? targetQuiz.items.length : null);
+                    const qClass = targetQuiz.class || targetQuiz.target_class;
+                    let metaBadges = [];
+                    if (dur) metaBadges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-600" title="Durasi Ujian"><i class="fa-regular fa-clock text-slate-400"></i> ${escapeHtml(dur)}</span>`);
+                    if (qCount) metaBadges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-600" title="Jumlah Butir Soal"><i class="fa-solid fa-list-ol text-slate-400"></i> ${qCount} Soal</span>`);
+                    if (qClass && qClass !== '-') metaBadges.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-600" title="Target Kelas"><i class="fa-solid fa-users text-slate-400"></i> ${escapeHtml(qClass)}</span>`);
+                    metaContainer.innerHTML = metaBadges.join('');
+                }
+            } else {
+                if (statusPill) statusPill.classList.add('hidden');
+                if (metaContainer) metaContainer.innerHTML = '';
+            }
+        }
+
+        function toggleAutoRefresh(enabled) {
+            clearInterval(autoRefreshTimer);
+            if (enabled) {
+                autoRefreshTimer = setInterval(() => {
+                    loadMonitoringData(true);
+                }, 5000);
+            }
+        }
+
+        async function loadMonitoringData(silent = false) {
+            try {
+                const res = await fetch(`${API_URL}?action=teacher_dashboard`, { credentials: 'same-origin', cache: 'no-store' });
+                if (!res.ok) throw new Error();
+                const d = await res.json();
+
+                rawMonitoring = d.monitoring || [];
+                if (Array.isArray(d.quizzes)) {
+                    monQuizzes = d.quizzes;
+                }
+                updateSummaryCounts(d.counts || {});
+                populateFilterDropdowns();
+                updateMonitoringTokenWidget();
+                handleMonFilter();
+
+                // Sinkronkan badge & banner permintaan waktu secara instan
+                if (d.pending_extension_count !== undefined) {
+                    const count = d.pending_extension_count;
+                    const banner = document.getElementById('mon-extension-alert-banner');
+                    const text = document.getElementById('mon-extension-alert-text');
+                    if (banner) {
+                        if (count > 0) {
+                            if (text) text.textContent = `Ada ${count} siswa meminta perpanjangan waktu!`;
+                            banner.classList.remove('hidden');
+                        } else {
+                            banner.classList.add('hidden');
+                        }
+                    }
+                    const sidebarBadge = document.getElementById('sidebar-notif-badge');
+                    if (sidebarBadge) {
+                        if (count > 0) {
+                            sidebarBadge.innerText = count;
+                            sidebarBadge.classList.remove('hidden');
+                        } else {
+                            sidebarBadge.classList.add('hidden');
+                        }
+                    }
+                    const dot = document.getElementById('admin-bell-dot');
+                    if (dot) {
+                        if (count > 0) dot.classList.remove('hidden');
+                        else dot.classList.add('hidden');
+                    }
+                }
+            } catch (e) {
+                if (!silent) {
+                    document.getElementById('monitoring-tbody').innerHTML = `
+                        <tr><td colspan="12" class="p-6 text-center text-rose-500 font-medium">Gagal memuat data monitoring dari server. Pastikan server aktif.</td></tr>
+                    `;
+                }
+            }
+        }
+
+        let filterOnlyViolations = false;
+
+        function updateSummaryCounts(counts) {
+            const currentQuiz = document.getElementById('mon-filter-quiz')?.value || 'ALL';
+            const fClass = document.getElementById('mon-filter-class')?.value || 'ALL';
+            const fSection = document.getElementById('mon-filter-section')?.value || 'ALL';
+
+            let relevantMonitoring = rawMonitoring;
+            if (currentQuiz && currentQuiz !== 'ALL') {
+                relevantMonitoring = rawMonitoring.filter(m => String(m.quiz_id || '').trim() === String(currentQuiz).trim() || String(m.quiz_title || '').trim().toLowerCase() === String(currentQuiz).trim().toLowerCase());
+            }
+
+            if (fClass !== 'ALL' || fSection !== 'ALL') {
+                relevantMonitoring = relevantMonitoring.filter(m => isStudentInClassFilter(m.class, fClass, fSection));
+            }
+
+            const total = relevantMonitoring.length;
+            const working = relevantMonitoring.filter(m => m.status === 'WORKING' || m.status === 'TIME_OVER').length;
+            const standby = relevantMonitoring.filter(m => m.status === 'STANDBY').length;
+            const finished = relevantMonitoring.filter(m => m.status === 'FINISHED').length;
+            const offline = relevantMonitoring.filter(m => m.status === 'OFFLINE').length;
+            const violations = relevantMonitoring.reduce((sum, m) => sum + (Number(m.violations_count) || 0), 0);
+
+            document.getElementById('sum-total').innerText = total;
+            document.getElementById('sum-working').innerText = working;
+            document.getElementById('sum-standby').innerText = standby;
+            document.getElementById('sum-finished').innerText = finished;
+            document.getElementById('sum-offline').innerText = offline;
+            const violEl = document.getElementById('sum-violations');
+            if (violEl) violEl.innerText = violations;
+        }
+
+        function filterByViolations() {
+            filterOnlyViolations = !filterOnlyViolations;
+            const card = document.getElementById('card-violations');
+            if (card) {
+                if (filterOnlyViolations) {
+                    card.classList.add('ring-2', 'ring-rose-500', 'bg-rose-100/60');
+                } else {
+                    card.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-100/60');
+                }
+            }
+            handleMonFilter();
+        }
+
+        function filterByCardStatus(status) {
+            filterOnlyViolations = false;
+            const card = document.getElementById('card-violations');
+            if (card) card.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-100/60');
+            const sel = document.getElementById('mon-filter-status');
+            if (sel) {
+                sel.value = status;
+                handleMonFilter();
+            }
+        }
+
+        function changeMonPerPage(val) {
+            monPerPage = parseInt(val) || 20;
+            monCurrentPage = 1;
+            renderMonitoringTable();
+            updateMonitoringTokenWidget();
+        }
+
+        function handleMonFilter() {
+            const statusFilter = document.getElementById('mon-filter-status')?.value || 'ALL';
+            const fClass = document.getElementById('mon-filter-class')?.value || 'ALL';
+            const fSection = document.getElementById('mon-filter-section')?.value || 'ALL';
+            const quizFilter = document.getElementById('mon-filter-quiz')?.value || 'ALL';
+            const search = (document.getElementById('mon-search-input')?.value || '').trim().toLowerCase();
+            const sort = document.getElementById('mon-sort')?.value || 'date_desc';
+
+            filteredMonitoring = rawMonitoring.filter(m => {
+                if (filterOnlyViolations && (Number(m.violations_count) || 0) <= 0) return false;
+                if (statusFilter !== 'ALL') {
+                    if (statusFilter === 'WORKING') {
+                        if (m.status !== 'WORKING' && m.status !== 'TIME_OVER') return false;
+                    } else if (statusFilter === 'OFFLINE') {
+                        if (m.status !== 'OFFLINE') return false;
+                    } else if (m.status !== statusFilter) {
+                        return false;
+                    }
+                }
+                if (!isStudentInClassFilter(m.class, fClass, fSection)) return false;
+                if (quizFilter !== 'ALL') {
+                    const mQuizId = String(m.quiz_id || '').trim();
+                    const mQuizTitle = String(m.quiz_title || '').trim().toLowerCase();
+                    const target = quizFilter.trim();
+                    if (mQuizId !== target && mQuizTitle !== target.toLowerCase()) return false;
+                }
+                if (search) {
+                    const matchNis = (m.nis || '').toLowerCase().includes(search);
+                    const matchName = (m.name || '').toLowerCase().includes(search);
+                    const matchClass = (m.class || '').toLowerCase().includes(search);
+                    const matchQuiz = (m.quiz_title || '').toLowerCase().includes(search);
+                    if (!matchNis && !matchName && !matchClass && !matchQuiz) return false;
+                }
+                return true;
+            });
+
+            // Sorting
+            filteredMonitoring.sort((a, b) => {
+                if (sort === 'date_desc' || sort === 'updated_desc') return (b.updated_at || 0) - (a.updated_at || 0);
+                if (sort === 'date_asc' || sort === 'updated_asc') return (a.updated_at || 0) - (b.updated_at || 0);
+                if (sort === 'score_desc') {
+                    const diff = (Number(b.score) || 0) - (Number(a.score) || 0);
+                    return diff !== 0 ? diff : (Number(b.answered_count) || 0) - (Number(a.answered_count) || 0);
+                }
+                if (sort === 'score_asc') {
+                    const diff = (Number(a.score) || 0) - (Number(b.score) || 0);
+                    return diff !== 0 ? diff : (Number(a.answered_count) || 0) - (Number(b.answered_count) || 0);
+                }
+                if (sort === 'progress_desc') return (Number(b.answered_count) || 0) - (Number(a.answered_count) || 0);
+                if (sort === 'progress_asc') return (Number(a.answered_count) || 0) - (Number(b.answered_count) || 0);
+                if (sort === 'nis_asc') return String(a.nis || '').localeCompare(String(b.nis || ''), undefined, { numeric: true });
+                if (sort === 'nis_desc') return String(b.nis || '').localeCompare(String(a.nis || ''), undefined, { numeric: true });
+                if (sort === 'name_asc') return String(a.name || '').localeCompare(String(b.name || ''));
+                if (sort === 'name_desc') return String(b.name || '').localeCompare(String(a.name || ''));
+                return 0;
+            });
+
+            renderMonitoringTable();
+            updateMonitoringTokenWidget();
+        }
+
+        function renderMonitoringTable() {
+            const tbody = document.getElementById('monitoring-tbody');
+            if (!filteredMonitoring.length) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="12" class="p-8 text-center text-slate-400">
+                            <i class="fa-solid fa-mug-hot text-2xl mb-1 text-slate-300"></i>
+                            <p class="text-xs">Tidak ada data peserta ujian yang sesuai filter.</p>
+                        </td>
+                    </tr>
+                `;
+                renderPagination(0);
+                updateSelectedMonitoringToolbar();
+                return;
+            }
+
+            const total = filteredMonitoring.length;
+            const totalPages = Math.ceil(total / monPerPage);
+            if (monCurrentPage > totalPages) monCurrentPage = totalPages;
+            if (monCurrentPage < 1) monCurrentPage = 1;
+
+            const startIdx = (monCurrentPage - 1) * monPerPage;
+            const endIdx = Math.min(startIdx + monPerPage, total);
+            const pageData = filteredMonitoring.slice(startIdx, endIdx);
+
+            tbody.innerHTML = pageData.map((m, idx) => {
+                const globalIdx = startIdx + idx;
+                const rowNum = startIdx + idx + 1;
+                const rowKey = m.attempt_id ? (m.nis + '::' + m.attempt_id) : m.nis;
+                const statusBadge = getStatusBadge(m);
+                const progressHtml = getProgressHtml(m);
+                const timeHtml = getRemainingTimeHtml(m);
+                const lastActive = formatRelativeTime(m.updated_at);
+                const isWorkingOrOffline = m.status === 'WORKING' || m.status === 'OFFLINE' || m.status === 'TIME_OVER';
+                const isSelected = selectedMonNis.has(rowKey);
+
+                let attemptBadge = '';
+                if (m.is_retake || (m.attempt_number || 1) > 1) {
+                    attemptBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0" title="Ujian Ulang / Remedial (Pengerjaan ke-${m.attempt_number || 2})"><i class="fa-solid fa-rotate-left text-[9px]"></i> Remedial (${m.attempt_number || 2})</span>`;
+                } else {
+                    attemptBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0" title="Ujian Pertama (Pengerjaan ke-1)"><i class="fa-solid fa-clock-rotate-left text-[9px]"></i> Pertama</span>`;
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50 transition ${isSelected ? 'bg-brand-50/40' : ''}">
+                        <td class="p-3 text-center">
+                            <input type="checkbox" value="${escapeHtml(rowKey)}" ${isSelected ? 'checked' : ''} onchange="toggleSelectMonitoring('${escapeHtml(rowKey)}', this.checked)" class="mon-row-check w-3.5 h-3.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
+                        </td>
+                        <td class="p-3 text-center font-bold text-slate-400">${rowNum}</td>
+                        <td class="p-3 font-mono font-bold text-brand-700">${escapeHtml(m.nis || '-')}</td>
+                        <td class="p-3">
+                            <span class="font-bold text-slate-800 whitespace-nowrap">${escapeHtml(m.name || '-')}</span>
+                            ${m.ip ? `<span class="text-[10px] text-slate-400 font-mono block" title="Alamat IP Komputer Siswa: ${escapeHtml(m.ip)}"><i class="fa-solid fa-desktop text-[9px] mr-0.5"></i>${escapeHtml(m.ip)}</span>` : ''}
+                        </td>
+                        <td class="p-3 text-center whitespace-nowrap">
+                            ${attemptBadge}
+                        </td>
+                        <td class="p-3 text-slate-600 whitespace-nowrap">${escapeHtml(m.class || '-')}</td>
+                        <td class="p-3 text-center whitespace-nowrap">${statusBadge}</td>
+                        <td class="p-3 text-center whitespace-nowrap">
+                            ${m.violations_count > 0 ? `
+                                <button type="button" data-nis="${escapeHtml(m.nis)}" data-name="${escapeHtml(m.name || m.nis)}" data-count="${Number(m.violations_count) || 0}" onclick="openViolationModal(this.dataset.nis, this.dataset.name, Number(this.dataset.count))" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 hover:bg-rose-600 active:scale-95 text-white shadow-xs animate-pulse transition cursor-pointer" title="Klik untuk melihat rincian ${Number(m.violations_count) || 0}x kecurangan siswa">
+                                    <i class="fa-solid fa-triangle-exclamation"></i> ${m.violations_count}x Curang
+                                </button>
+                            ` : `<span class="text-slate-300 font-bold text-xs">-</span>`}
+                        </td>
+                        <td class="p-3 text-center whitespace-nowrap">${progressHtml}</td>
+                        <td class="p-3 whitespace-nowrap">${timeHtml}</td>
+                        <td class="p-3 text-slate-500 font-mono text-[11px] whitespace-nowrap" title="${m.updated_at ? new Date(m.updated_at * 1000).toLocaleString('id-ID') : '-'}">
+                            <div class="flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full ${m.status === 'OFFLINE' ? 'bg-rose-500' : 'bg-emerald-500'}"></span>
+                                <span>${lastActive}</span>
+                            </div>
+                        </td>
+                        <td class="p-3 text-center whitespace-nowrap">
+                            <button type="button" onclick="toggleMonActionMenu(event, ${globalIdx})" class="action-menu-btn w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition inline-flex items-center justify-center shadow-2xs cursor-pointer" data-tooltip="Menu Aksi">
+                                <i class="fa-solid fa-ellipsis-vertical text-xs pointer-events-none"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            renderPagination(total);
+            updateSelectedMonitoringToolbar();
+        }
+
+        // ================= FLOATING DROPDOWN ACTION MENU =================
+        let activeMonMenuKey = null;
+
+        function closeMonActionMenu() {
+            const menu = document.getElementById('mon-action-dropdown-menu');
+            if (menu) {
+                menu.classList.add('hidden');
+                menu.style.display = 'none';
+            }
+            activeMonMenuKey = null;
+        }
+        window.closeMonActionMenu = closeMonActionMenu;
+
+        function runMonAction(action, globalIdx) {
+            closeMonActionMenu();
+            const m = filteredMonitoring[globalIdx];
+            if (!m) return;
+            const nis = String(m.nis || '');
+            const name = String(m.name || m.nis || '');
+            const attempt = String(m.attempt_id || '');
+            if (action === 'reset') confirmResetSession(nis, name, attempt);
+            else if (action === 'force_finish') confirmForceFinish(nis, name, attempt);
+            else if (action === 'delete') confirmDeleteSession(nis, name, attempt);
+            else if (action === 'grant_15') quickGrantExtension(attempt, nis, 15);
+        }
+        window.runMonAction = runMonAction;
+
+        function toggleMonActionMenu(event, targetIdxOrKey) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            const btn = (event && (event.currentTarget || (event.target && event.target.closest('button')))) || null;
+            if (!btn) return;
+
+            let menu = document.getElementById('mon-action-dropdown-menu');
+            if (!menu) {
+                menu = document.createElement('div');
+                menu.id = 'mon-action-dropdown-menu';
+                menu.className = 'fixed z-[999999] bg-white rounded-xl border border-slate-200 shadow-xl py-1 text-xs min-w-[185px] transition-all hidden';
+                document.body.appendChild(menu);
+            }
+
+            if (!menu.classList.contains('hidden') && activeMonMenuKey === targetIdxOrKey) {
+                closeMonActionMenu();
+                return;
+            }
+
+            activeMonMenuKey = targetIdxOrKey;
+            let m = null;
+            let globalIdx = typeof targetIdxOrKey === 'number' ? targetIdxOrKey : -1;
+            if (typeof targetIdxOrKey === 'number') {
+                m = filteredMonitoring[targetIdxOrKey];
+            } else {
+                globalIdx = filteredMonitoring.findIndex(item => {
+                    const k = item.attempt_id ? (item.nis + '::' + item.attempt_id) : item.nis;
+                    return String(k) === String(targetIdxOrKey);
+                });
+                if (globalIdx !== -1) m = filteredMonitoring[globalIdx];
+            }
+            if (!m) return;
+
+            const nis = String(m.nis || '');
+            const attempt = String(m.attempt_id || '');
+            const isWorkingOrOffline = (m.status === 'WORKING' || m.status === 'OFFLINE' || m.status === 'TIME_OVER');
+
+            let itemsHtml = `
+                <button type="button" onclick="runMonAction('reset', ${globalIdx})" class="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-slate-700 hover:bg-amber-50 hover:text-amber-700 font-medium transition cursor-pointer">
+                    <i class="fa-solid fa-arrow-rotate-left text-amber-600 w-4 text-center"></i>
+                    <span>Reset Sesi Peserta</span>
+                </button>
+            `;
+
+            if (isWorkingOrOffline) {
+                itemsHtml += `
+                    <button type="button" onclick="runMonAction('grant_15', ${globalIdx})" class="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-brand-700 hover:bg-brand-50 font-medium transition cursor-pointer">
+                        <i class="fa-solid fa-clock-rotate-left text-brand-600 w-4 text-center"></i>
+                        <span>Beri +15 Menit Waktu</span>
+                    </button>
+                    <button type="button" onclick="runMonAction('force_finish', ${globalIdx})" class="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-medium transition cursor-pointer">
+                        <i class="fa-solid fa-file-circle-check text-emerald-600 w-4 text-center"></i>
+                        <span>Kumpulkan Paksa Ujian</span>
+                    </button>
+                `;
+            }
+
+            itemsHtml += `
+                <div class="my-1 border-t border-slate-100"></div>
+                <button type="button" onclick="runMonAction('delete', ${globalIdx})" class="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-rose-600 hover:bg-rose-50 font-medium transition cursor-pointer">
+                    <i class="fa-solid fa-trash-can text-rose-600 w-4 text-center"></i>
+                    <span>Hapus dari Monitoring</span>
+                </button>
+            `;
+
+            menu.innerHTML = itemsHtml;
+            menu.classList.remove('hidden');
+            menu.style.display = 'block';
+
+            const rect = btn.getBoundingClientRect();
+            const menuWidth = 185;
+            let left = rect.right - menuWidth;
+            if (left < 10) left = 10;
+
+            const menuHeight = menu.offsetHeight || 130;
+            let top = rect.bottom + 4;
+            if (top + menuHeight > window.innerHeight - 10) {
+                top = rect.top - menuHeight - 4;
+            }
+
+            menu.style.left = `${left}px`;
+            menu.style.top = `${top}px`;
+        }
+        window.toggleMonActionMenu = toggleMonActionMenu;
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#mon-action-dropdown-menu') && !e.target.closest('.action-menu-btn')) {
+                closeMonActionMenu();
+            }
+        });
+        window.addEventListener('scroll', closeMonActionMenu, true);
+        window.addEventListener('resize', closeMonActionMenu);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeMonActionMenu();
+        });
+
+        function getProgressHtml(m) {
+            const ansCount = m.answered_count ?? 0;
+            const totalQ = m.total_questions ?? 0;
+            if (totalQ <= 0) return '<span class="text-slate-400 font-mono text-[11px]">-</span>';
+            const pct = Math.min(100, Math.round((ansCount / totalQ) * 100));
+
+            return `
+                <div class="flex flex-col items-center justify-center gap-1">
+                    <span class="font-bold text-slate-700 text-xs">${ansCount} / ${totalQ} Soal</span>
+                    <div class="w-20 bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
+                        <div class="bg-brand-600 h-1.5 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getStatusBadge(m) {
+            let badgeHtml = '';
+            const st = m.status;
+            if (st === 'WORKING') {
+                badgeHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Mengerjakan
+                </span>`;
+            } else if (st === 'STANDBY') {
+                badgeHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span> Standby
+                </span>`;
+            } else if (st === 'FINISHED') {
+                badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                    <i class="fa-solid fa-circle-check text-[10px]"></i> Selesai
+                </span>`;
+            } else if (st === 'TIME_OVER') {
+                badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                    <i class="fa-solid fa-clock text-[10px]"></i> Waktu Habis
+                </span>`;
+            } else if (st === 'OFFLINE') {
+                badgeHtml = `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 animate-pulse">
+                    <i class="fa-solid fa-plug-circle-xmark text-[10px]"></i> Terputus
+                </span>`;
+            } else {
+                badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">${escapeHtml(m.status_label || st)}</span>`;
+            }
+
+            if (m.has_extension_request) {
+                badgeHtml += ` <a href="../notifikasi/" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 hover:bg-rose-700 text-white shadow-xs animate-pulse ml-1 transition" title="Siswa ini meminta tambahan waktu! Klik untuk mengelola"><i class="fa-solid fa-clock-rotate-left"></i> Minta Waktu</a>`;
+            }
+            if (m.late_answer_sync) {
+                badgeHtml += ' <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200" title="Jawaban berbeda diterima setelah batas waktu; bukan penanda kecurangan">Jawaban tersinkron setelah waktu habis</span>';
+            }
+
+            return badgeHtml;
+        }
+
+        function getRemainingTimeHtml(m) {
+            if (m.status === 'FINISHED') {
+                return `<span class="text-purple-700 font-bold font-mono text-[11px] flex items-center gap-1"><i class="fa-solid fa-check-double text-[10px]"></i> Selesai</span>`;
+            }
+            if (m.status === 'TIME_OVER') {
+                return `<span class="text-amber-700 font-bold font-mono text-[11px] flex items-center gap-1"><i class="fa-solid fa-hourglass-end text-[10px]"></i> Waktu Habis</span>`;
+            }
+            if (m.status === 'WORKING' || m.status === 'OFFLINE') {
+                const now = Math.floor(Date.now() / 1000);
+                const remain = Math.max(0, (m.ends_at || 0) - now);
+                if (remain <= 0) {
+                    return `<span class="text-amber-700 font-bold font-mono text-[11px] flex items-center gap-1"><i class="fa-solid fa-hourglass-end text-[10px]"></i> Waktu Habis</span>`;
+                }
+                const mins = Math.floor(remain / 60);
+                const secs = remain % 60;
+                return `<span class="font-mono font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-200 text-[11px] inline-flex items-center gap-1">
+                    <i class="fa-regular fa-clock text-[10px]"></i> Sisa ${mins}m ${secs < 10 ? '0' : ''}${secs}s
+                </span>`;
+            }
+            if (m.status === 'STANDBY') {
+                return `<span class="text-slate-400 font-mono text-[11px] flex items-center gap-1"><i class="fa-solid fa-hourglass-start text-[10px]"></i> Belum Mulai</span>`;
+            }
+            return `<span class="text-slate-400 font-mono text-[11px]">-</span>`;
+        }
+
+        function formatRelativeTime(timestamp) {
+            if (!timestamp) return '-';
+            const diff = Math.floor(Date.now() / 1000) - timestamp;
+            if (diff < 5) return 'Baru saja';
+            if (diff < 60) return `${diff} dtk lalu`;
+            if (diff < 3600) return `${Math.floor(diff / 60)} mnt lalu`;
+            return new Date(timestamp * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        async function confirmResetSession(nis, name, attemptId = '') {
+            const ok = await showConfirm(
+                `<div class="space-y-3">` +
+                `<p class="text-slate-700">Yakin ingin mereset sesi ujian untuk siswa <b>${escapeHtml(name)}</b> (NIS: <span class="font-mono font-medium text-slate-900">${escapeHtml(nis)}</span>)?</p>` +
+                `<div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 leading-relaxed text-left flex items-start gap-2.5">` +
+                `<i class="fa-solid fa-triangle-exclamation text-amber-500 text-sm mt-0.5 shrink-0"></i>` +
+                `<div><b>Fungsi Reset Sesi:</b> Kunci sesi siswa akan dibuka. Siswa dapat login kembali dari komputer lab dan <u>langsung melanjutkan pengerjaan dari nomor terakhir tanpa kehilangan jawaban</u>.</div>` +
+                `</div>` +
+                `</div>`,
+                'Reset Sesi Siswa (Kendala PC/Koneksi)',
+                'Batal',
+                'Reset Sesi'
+            );
+            if (!ok) return;
+
+            let d;
+            let isNetworkOk = false;
+            try {
+                const res = await fetch(`${API_URL}?action=reset_student_session`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nis, attempt_id: attemptId })
+                });
+                isNetworkOk = res.ok;
+                d = await res.json();
+            } catch (e) {
+                console.error('Reset session network error:', e);
+                showAlert('Gagal menghubungi server. Periksa koneksi Anda.', 'Error');
+                return;
+            }
+
+            if (isNetworkOk && d && d.status === 'success') {
+                showToast(d.message || 'Sesi siswa berhasil direset.');
+                await loadMonitoringData();
+            } else {
+                showAlert((d && d.message) || 'Gagal mereset sesi siswa.', 'Gagal');
+            }
+        }
+
+        async function confirmForceFinish(nis, name, attemptId = '') {
+            const ok = await showConfirm(
+                `<div class="space-y-3">` +
+                `<p class="text-slate-700">Kumpulkan ujian secara paksa untuk siswa <b>${escapeHtml(name)}</b> (NIS: <span class="font-mono font-medium text-slate-900">${escapeHtml(nis)}</span>)?</p>` +
+                `<div class="p-3 bg-sky-50 rounded-xl border border-sky-200 text-xs text-sky-900 leading-relaxed text-left flex items-start gap-2.5">` +
+                `<i class="fa-solid fa-circle-info text-sky-500 text-sm mt-0.5 shrink-0"></i>` +
+                `<div><b>Kumpulkan Paksa:</b> Ujian siswa akan dihentikan dan seluruh jawaban yang tersimpan di server akan dinilai secara resmi lalu dikirim ke menu <b>Hasil Ujian</b>.</div>` +
+                `</div>` +
+                `</div>`,
+                'Kumpulkan Ujian Siswa Sekarang',
+                'Batal',
+                'Kumpulkan Ujian'
+            );
+            if (!ok) return;
+
+            let d;
+            let isNetworkOk = false;
+            try {
+                const res = await fetch(`${API_URL}?action=force_finish_student_session`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nis, attempt_id: attemptId })
+                });
+                isNetworkOk = res.ok;
+                d = await res.json();
+            } catch (e) {
+                console.error('Force finish network error:', e);
+                showAlert('Gagal menghubungi server. Periksa koneksi Anda.', 'Error');
+                return;
+            }
+
+            if (isNetworkOk && d && d.status === 'success') {
+                showToast(d.message || 'Ujian siswa berhasil dikumpulkan.');
+                await loadMonitoringData();
+            } else {
+                showAlert((d && d.message) || 'Gagal mengumpulkan ujian siswa.', 'Gagal');
+            }
+        }
+
+        function toggleSelectMonitoring(rowKey, isSelected) {
+            if (isSelected) selectedMonNis.add(rowKey);
+            else selectedMonNis.delete(rowKey);
+            updateSelectedMonitoringToolbar();
+        }
+
+        function toggleSelectAllMonitoring(isChecked) {
+            const checkboxes = document.querySelectorAll('.mon-row-check');
+            checkboxes.forEach(cb => {
+                cb.checked = isChecked;
+                const rowKey = cb.value;
+                if (rowKey) {
+                    if (isChecked) selectedMonNis.add(rowKey);
+                    else selectedMonNis.delete(rowKey);
+                }
+            });
+            updateSelectedMonitoringToolbar();
+        }
+
+        function updateSelectedMonitoringToolbar() {
+            const count = selectedMonNis.size;
+            const btn = document.getElementById('btn-delete-selected-mon');
+            const label = document.getElementById('monitoring-selected-label');
+            const badge = document.getElementById('monitoring-selected-badge');
+            const selectAllCheck = document.getElementById('select-all-monitoring');
+
+            if (btn) {
+                if (count > 0) {
+                    btn.disabled = false;
+                    btn.className = 'h-[2.15rem] px-3 rounded-[0.65rem] bg-rose-600 hover:bg-rose-700 active:scale-95 text-white inline-flex items-center gap-1.5 text-xs font-bold shadow-xs transition cursor-pointer';
+                    btn.title = `Hapus ${count} data monitoring terpilih`;
+                    if (label) label.classList.remove('hidden');
+                    if (badge) {
+                        badge.innerText = `${count} dipilih`;
+                        badge.classList.remove('hidden');
+                    }
+                } else {
+                    btn.disabled = true;
+                    btn.className = 'btn-icon bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed transition';
+                    btn.title = 'Pilih peserta untuk menghapus sesi';
+                    if (label) label.classList.add('hidden');
+                    if (badge) badge.classList.add('hidden');
+                }
+            }
+
+            if (selectAllCheck) {
+                const rowChecks = document.querySelectorAll('.mon-row-check');
+                selectAllCheck.checked = rowChecks.length > 0 && Array.from(rowChecks).every(cb => cb.checked);
+            }
+        }
+
+        async function confirmDeleteSession(nis, name, attemptId = '') {
+            const ok = await showConfirm(
+                `<div class="space-y-3">` +
+                `<p class="text-slate-700">Hapus sesi monitoring untuk siswa <b>${escapeHtml(name)}</b> (NIS: <span class="font-mono font-medium text-slate-900">${escapeHtml(nis)}</span>) dari layar pantauan?</p>` +
+                `<div class="p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-900 leading-relaxed text-left flex items-start gap-2.5">` +
+                `<i class="fa-solid fa-circle-info text-rose-500 text-sm mt-0.5 shrink-0"></i>` +
+                `<div><b>Info:</b> Tindakan ini membersihkan sesi ini dari monitoring live. Jika siswa sudah mengumpulkan ujian, nilai resmi di <b>Hasil Ujian</b> tetap aman di server.</div>` +
+                `</div>` +
+                `</div>`,
+                'Hapus Sesi Monitoring',
+                'Batal',
+                'Hapus Sesi'
+            );
+            if (!ok) return;
+
+            let d;
+            let isNetworkOk = false;
+            try {
+                const res = await fetch(`${API_URL}?action=delete_student_session`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nis, attempt_id: attemptId })
+                });
+                isNetworkOk = res.ok;
+                d = await res.json();
+            } catch (e) {
+                console.error('Delete session network error:', e);
+                showAlert('Gagal menghubungi server. Periksa koneksi Anda.', 'Error');
+                return;
+            }
+
+            if (isNetworkOk && d && d.status === 'success') {
+                const rowKey = attemptId ? (nis + '::' + attemptId) : nis;
+                selectedMonNis.delete(rowKey);
+                selectedMonNis.delete(nis);
+                updateSelectedMonitoringToolbar();
+                showToast(d.message || 'Sesi monitoring berhasil dihapus.');
+                await loadMonitoringData();
+            } else {
+                showAlert((d && d.message) || 'Gagal menghapus sesi monitoring.', 'Gagal');
+            }
+        }
+
+        async function deleteSelectedMonitoring() {
+            const count = selectedMonNis.size;
+            if (count === 0) return;
+
+            const ok = await showConfirm(
+                `<div class="space-y-3">` +
+                `<p class="text-slate-700">Hapus <b>${count} data monitoring</b> siswa yang dipilih?</p>` +
+                `<div class="p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-900 leading-relaxed text-left flex items-start gap-2.5">` +
+                `<i class="fa-solid fa-circle-info text-rose-500 text-sm mt-0.5 shrink-0"></i>` +
+                `<div><b>Info:</b> Tindakan ini menghapus sesi terpilih dari layar pantauan monitoring live. Hasil ujian resmi siswa yang sudah selesai tetap aman di database.</div>` +
+                `</div>` +
+                `</div>`,
+                'Hapus Sesi Terpilih',
+                'Batal',
+                'Hapus Semua Terpilih'
+            );
+            if (!ok) return;
+
+            let d;
+            let isNetworkOk = false;
+            try {
+                const itemsList = Array.from(selectedMonNis);
+                const res = await fetch(`${API_URL}?action=delete_student_sessions`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: itemsList })
+                });
+                isNetworkOk = res.ok;
+                d = await res.json();
+            } catch (e) {
+                console.error('Delete selected monitoring network error:', e);
+                showAlert('Gagal menghubungi server. Periksa koneksi Anda.', 'Error');
+                return;
+            }
+
+            if (isNetworkOk && d && d.status === 'success') {
+                selectedMonNis.clear();
+                updateSelectedMonitoringToolbar();
+                showToast(d.message || 'Sesi monitoring terpilih berhasil dihapus.');
+                await loadMonitoringData();
+            } else {
+                showAlert((d && d.message) || 'Gagal menghapus sesi terpilih.', 'Gagal');
+            }
+        }
+
+        const showConfirm = (msg, title, cancelText, okText) => appConfirm(msg, title, cancelText || 'Batal', okText || 'Ya, Lanjutkan');
+        const showAlert = (msg, title) => appAlert(msg, title || 'Informasi');
+        const showToast = (msg, type = 'success') => (typeof appToast === 'function' ? appToast(msg, type) : (window.showToast ? window.showToast(msg, type) : console.log(msg)));
+
+        function renderPagination(total) {
+            const pageInfo = document.getElementById('mon-page-info');
+            const container = document.getElementById('mon-pagination');
+            if (!total) {
+                pageInfo.innerText = 'Menampilkan 0 dari 0 peserta';
+                container.innerHTML = '';
+                return;
+            }
+
+            const totalPages = Math.ceil(total / monPerPage);
+            const start = (monCurrentPage - 1) * monPerPage + 1;
+            const end = Math.min(monCurrentPage * monPerPage, total);
+            pageInfo.innerText = `Menampilkan ${start}-${end} dari ${total} peserta`;
+
+            let html = `
+                <button type="button" onclick="goToMonPage(${monCurrentPage - 1})" ${monCurrentPage === 1 ? 'disabled' : ''} class="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                </button>
+            `;
+
+            for (let i = 1; i <= totalPages; i++) {
+                if (i === 1 || i === totalPages || (i >= monCurrentPage - 1 && i <= monCurrentPage + 1)) {
+                    html += `
+                        <button type="button" onclick="goToMonPage(${i})" class="w-7 h-7 flex items-center justify-center rounded-lg border ${i === monCurrentPage ? 'bg-brand-600 text-white border-brand-600 font-bold' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                            ${i}
+                        </button>
+                    `;
+                } else if (i === monCurrentPage - 2 || i === monCurrentPage + 2) {
+                    html += `<span class="w-7 text-center text-slate-400">...</span>`;
+                }
+            }
+
+            html += `
+                <button type="button" onclick="goToMonPage(${monCurrentPage + 1})" ${monCurrentPage === totalPages ? 'disabled' : ''} class="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                </button>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        function goToMonPage(p) {
+            const totalPages = Math.ceil(filteredMonitoring.length / monPerPage);
+            if (p < 1 || p > totalPages) return;
+            monCurrentPage = p;
+            renderMonitoringTable();
+            updateMonitoringTokenWidget();
+        }
+
+        function updateMonitoringTokenWidget() {
+            const widget = document.getElementById('mon-quiz-token-widget');
+            const quizFilter = document.getElementById('mon-filter-quiz')?.value || 'ALL';
+            if (!widget) return;
+
+            clearInterval(monTokenCountdownInterval);
+
+            const activeDb = window.dbData || (typeof dbData !== 'undefined' ? dbData : null);
+            const quizzes = (monQuizzes && monQuizzes.length) ? monQuizzes : ((activeDb && Array.isArray(activeDb.questions)) ? activeDb.questions : []);
+
+            if (!quizzes.length) {
+                widget.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 border border-slate-200 text-xs font-sans font-medium shadow-2xs shrink-0";
+                widget.title = "Belum ada paket kuis di database";
+                widget.innerHTML = `<i class="fa-solid fa-lock-open text-xs"></i><span>Tanpa Kuis</span>`;
+                return;
+            }
+
+            // 1. Tentukan paket kuis yang sedang dimonitoring
+            let targetQuiz = null;
+
+            // Jika guru memilih paket kuis spesifik di dropdown filter
+            if (quizFilter !== 'ALL') {
+                targetQuiz = quizzes.find(x => String(x.id).trim() === quizFilter.trim() || String(x.title || '').trim().toLowerCase() === quizFilter.trim().toLowerCase());
+            }
+
+            // Jika filter = ALL, prioritaskan kuis yang sedang dikerjakan siswa di lab
+            if (!targetQuiz) {
+                if (Array.isArray(rawMonitoring) && rawMonitoring.length) {
+                    const activeItem = rawMonitoring.find(m => m.status === 'WORKING' && m.quiz_id) || rawMonitoring.find(m => m.quiz_id);
+                    if (activeItem && activeItem.quiz_id) {
+                        targetQuiz = quizzes.find(x => String(x.id).trim() === String(activeItem.quiz_id).trim());
+                    }
+                }
+            }
+
+            // Fallback: kuis pertama yang berstatus ACTIVE atau kuis pertama di daftar
+            if (!targetQuiz) {
+                targetQuiz = quizzes.find(x => x.status === 'ACTIVE') || quizzes[0];
+            }
+
+            if (!targetQuiz) return;
+
+            const pin = String(targetQuiz.pin || '').trim();
+            const quizTitle = targetQuiz.title || targetQuiz.id || 'Paket Ujian';
+            const isAuto = (pin !== '' && targetQuiz.pin_auto_refresh !== false);
+
+            if (!pin) {
+                widget.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-sans font-medium shadow-2xs shrink-0";
+                widget.title = `Paket '${escapeHtml(quizTitle)}' tidak menggunakan token`;
+                widget.innerHTML = `<i class="fa-solid fa-lock-open text-xs text-slate-500"></i><span>Tanpa Token</span>`;
+                return;
+            }
+
+            widget.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-mono font-bold shadow-2xs transition shrink-0";
+            widget.title = `Token Akses Siswa untuk Paket: ${escapeHtml(quizTitle)} ${isAuto ? '(Berganti otomatis tiap 10 menit)' : ''}`;
+            widget.innerHTML = `
+                <i class="fa-solid fa-key text-[11px] text-blue-600"></i>
+                <span id="mon-token-val" class="tracking-widest font-black text-xs sm:text-sm select-all">${escapeHtml(pin)}</span>
+                <button type="button" onclick="copyMonToken(this)" class="p-0.5 text-blue-600 hover:text-blue-900 transition focus:outline-none cursor-pointer" title="Salin Token">
+                    <i class="fa-regular fa-copy text-xs"></i>
+                </button>
+                ${isAuto ? `
+                    <span id="mon-token-timer-box" class="ml-1 pl-1.5 border-l border-blue-200 text-[10px] sm:text-[11px] font-semibold text-blue-600 flex items-center gap-1 font-sans shrink-0" title="Sisa waktu sebelum token otomatis berubah">
+                        <i class="fa-regular fa-clock text-[10px]"></i>
+                        <span id="mon-token-countdown" class="font-bold">10:00</span>
+                    </span>
+                ` : ''}
+            `;
+
+            if (isAuto) {
+                const updateCountdown = () => {
+                    const now = Math.floor(Date.now() / 1000);
+                    const updatedAt = parseInt(targetQuiz.pin_updated_at) || now;
+                    const elapsed = now - updatedAt;
+                    const remaining = Math.max(0, 600 - elapsed);
+                    const mins = Math.floor(remaining / 60);
+                    const secs = remaining % 60;
+                    const cdSpan = document.getElementById('mon-token-countdown');
+                    if (cdSpan) cdSpan.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+                    if (remaining <= 0 && !window._monTokenReloading) {
+                        window._monTokenReloading = true;
+                        setTimeout(async () => {
+                            await loadMonitoringData(true);
+                            window._monTokenReloading = false;
+                        }, 1500);
+                    }
+                };
+                updateCountdown();
+                monTokenCountdownInterval = setInterval(updateCountdown, 1000);
+            }
+        }
+
+        function copyMonToken(btn) {
+            const valSpan = document.getElementById('mon-token-val');
+            if (!valSpan) return;
+            const token = valSpan.innerText.trim();
+            const originalHtml = btn.innerHTML;
+            const feedback = () => {
+                btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600 text-xs"></i>';
+                if (typeof showToast === 'function') {
+                    showToast(`Token ${token} disalin ke clipboard`);
+                }
+                setTimeout(() => { btn.innerHTML = originalHtml; }, 1500);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(token).then(feedback).catch(() => feedback());
+            } else {
+                feedback();
+            }
+        }
+
+        async function confirmClearAllSessions() {
+            const ok = await showConfirm(
+                `<div class="space-y-3">` +
+                `<p class="text-slate-700 font-medium">Yakin ingin membersihkan semua riwayat sesi monitoring ujian?</p>` +
+                `<div class="p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-900 leading-relaxed text-left flex items-start gap-2.5">` +
+                `<i class="fa-solid fa-triangle-exclamation text-rose-500 text-sm mt-0.5 shrink-0"></i>` +
+                `<div><b>Perhatian:</b> Tindakan ini akan mengosongkan daftar monitoring peserta ujian saat ini. Data hasil ujian siswa yang sudah selesai tetap aman di database.</div>` +
+                `</div>` +
+                `</div>`,
+                'Bersihkan Sesi Monitoring',
+                'Batal',
+                'Ya, Bersihkan'
+            );
+            if (!ok) return;
+
+            let d;
+            let isNetworkOk = false;
+            try {
+                const res = await fetch(`${API_URL}?action=clear_student_sessions`, {
+                    method: 'POST',
+                    credentials: 'same-origin'
+                });
+                isNetworkOk = res.ok;
+                d = await res.json();
+            } catch (e) {
+                console.error('Clear all sessions network error:', e);
+                showAlert('Gagal menghubungi server. Periksa koneksi Anda.', 'Error');
+                return;
+            }
+
+            if (isNetworkOk && d && d.status === 'success') {
+                selectedMonNis.clear();
+                updateSelectedMonitoringToolbar();
+                showToast(d.message || 'Semua sesi monitoring berhasil dibersihkan.');
+                await loadMonitoringData();
+            } else {
+                showAlert((d && d.message) || 'Gagal membersihkan sesi monitoring.', 'Gagal');
+            }
+        }
+
+        // Server Diagnostics
+        async function loadSystemStatus() {
+            const grid = document.getElementById('system-status-grid');
+            const summary = document.getElementById('system-status-summary');
+            if (!grid || !summary || systemStatusBusy) return;
+            systemStatusBusy = true;
+            const started = performance.now();
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 8000);
+            try {
+                const res = await fetch(`${API_URL}?action=system_status`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+                if (!res.ok) {
+                    let errorMessage = '';
+                    try { errorMessage = (await res.json()).message || ''; } catch (_) {}
+                    summary.textContent = (res.status === 401 || res.status === 403)
+                        ? 'Sesi guru perlu diperiksa atau login kembali. Pemeriksaan terakhir berhasil: ' + (lastSystemStatusSuccess || 'belum ada')
+                        : 'Server merespons dengan kesalahan HTTP ' + res.status + (errorMessage ? ': ' + errorMessage : '') + '. Pemeriksaan terakhir berhasil: ' + (lastSystemStatusSuccess || 'belum ada');
+                    grid.innerHTML = '';
+                    return;
+                }
+                const d = await res.json();
+                if (d.status !== 'success' || !Array.isArray(d.checks)) throw new Error('invalid_response');
+                lastSystemStatusSuccess = new Date().toLocaleTimeString('id-ID');
+                const elapsed = Math.round(performance.now() - started);
+                const issues = d.checks.some(c => !c.ok);
+                summary.textContent = (issues ? 'Server merespons, tetapi ada pemeriksaan yang perlu diperhatikan.' : 'Server merespons; pemeriksaan dasar tidak menemukan masalah.') + (elapsed >= 3000 ? ' Respons lambat: ' : ' Waktu respons: ') + elapsed + ' ms. Terakhir berhasil: ' + lastSystemStatusSuccess + '.';
+                if (d.checks.length) {
+                    grid.innerHTML = d.checks.map(c => `
+                        <div class="p-2.5 rounded-xl border ${c.ok ? 'bg-emerald-50/50 border-emerald-200' : (c.state === 'warning' || c.state === 'unknown' ? 'bg-amber-50 border-amber-200' : 'bg-rose-50/50 border-rose-200')} flex items-start gap-2">
+                            <i class="fa-solid ${c.ok ? 'fa-circle-check text-emerald-600' : (c.state === 'warning' || c.state === 'unknown' ? 'fa-triangle-exclamation text-amber-600' : 'fa-circle-xmark text-rose-600')} text-sm mt-0.5"></i>
+                            <div>
+                                <p class="font-bold text-slate-800 text-[11px]">${escapeHtml(c.name)}</p>
+                                <p class="text-[10px] text-slate-500">${escapeHtml(c.detail)}</p>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            } catch (e) {
+                const reason = e.name === 'AbortError' ? 'Server tidak merespons dalam 8 detik.' : (e.message === 'invalid_response' || e instanceof SyntaxError ? 'Server merespons, tetapi data status tidak valid.' : 'Server tidak dapat dihubungi.');
+                summary.textContent = reason + ' Penyebabnya belum dapat dipastikan; periksa Apache, komputer server, dan jaringan. Pemeriksaan terakhir berhasil: ' + (lastSystemStatusSuccess || 'belum ada') + '.';
+                grid.innerHTML = '';
+            } finally {
+                clearTimeout(timeout);
+                systemStatusBusy = false;
+            }
+        }
+
+        // ================= VIOLATION DETAIL MODAL =================
+        let activeViolationStudent = null;
+
+        async function openViolationModal(nis, studentName, violationsCount) {
+            activeViolationStudent = { nis, name: studentName, count: violationsCount };
+            const modal = document.getElementById('modal-violation-detail');
+            const nameEl = document.getElementById('vmodal-student-name');
+            const nisEl = document.getElementById('vmodal-student-nis');
+            const badgeCountEl = document.getElementById('vmodal-badge-count');
+            const logContainer = document.getElementById('vmodal-log-container');
+
+            nameEl.innerText = studentName;
+            nisEl.innerText = nis;
+            badgeCountEl.innerText = `${violationsCount}x Curang`;
+            logContainer.innerHTML = `
+                <div class="p-8 text-center text-slate-400">
+                    <i class="fa-solid fa-spinner fa-spin text-2xl mb-2 text-rose-500"></i>
+                    <p class="text-xs">Memuat rincian aktivitas kecurangan...</p>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`${API_URL}?action=get_student_violations&nis=${encodeURIComponent(nis)}`, {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') {
+                    throw new Error(data.message || 'Gagal memuat log kecurangan');
+                }
+
+                badgeCountEl.innerText = `${data.violations_count || violationsCount}x Curang`;
+                renderViolationLogList(data.violations || []);
+            } catch (err) {
+                logContainer.innerHTML = `
+                    <div class="p-6 text-center text-rose-600 bg-rose-50 rounded-xl border border-rose-200">
+                        <i class="fa-solid fa-triangle-exclamation text-xl mb-1"></i>
+                        <p class="text-xs font-bold">${escapeHtml(err.message || 'Gagal memuat log')}</p>
+                    </div>
+                `;
+            }
+        }
+
+        function closeViolationModal() {
+            const modal = document.getElementById('modal-violation-detail');
+            if (modal) modal.classList.add('hidden');
+            activeViolationStudent = null;
+        }
+
+        function renderViolationLogList(violations) {
+            const container = document.getElementById('vmodal-log-container');
+            if (!violations.length) {
+                container.innerHTML = `
+                    <div class="p-8 text-center text-slate-400">
+                        <i class="fa-regular fa-circle-check text-3xl text-emerald-500 mb-2"></i>
+                        <p class="text-xs font-bold text-slate-700">Tidak ada rincian log kecurangan terekam.</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Siswa mungkin belum pernah beralih tab atau melanggar aturan.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const iconMap = {
+                'fullscreen_exit': '<i class="fa-solid fa-compress text-rose-600"></i>',
+                'tab_switch': '<i class="fa-solid fa-window-restore text-amber-600"></i>',
+                'window_blur': '<i class="fa-solid fa-arrow-up-right-from-square text-amber-600"></i>',
+                'blocked_shortcut': '<i class="fa-solid fa-keyboard text-purple-600"></i>',
+                'contextmenu': '<i class="fa-solid fa-arrow-pointer text-indigo-600"></i>',
+                'other': '<i class="fa-solid fa-triangle-exclamation text-rose-600"></i>'
+            };
+
+            const typeTitleMap = {
+                'fullscreen_exit': 'Keluar dari Layar Penuh (Fullscreen)',
+                'tab_switch': 'Pindah Tab / Minimalkan Jendela Browser',
+                'window_blur': 'Fokus Layar Berpindah ke Aplikasi Lain',
+                'blocked_shortcut': 'Tombol Pintasan Terlarang Ditekan',
+                'contextmenu': 'Mencoba Klik Kanan (Context Menu)',
+                'other': 'Aktivitas Terlarang'
+            };
+
+            container.innerHTML = violations.map((v, idx) => {
+                const icon = iconMap[v.type] || iconMap.other;
+                const title = typeTitleMap[v.type] || 'Aktivitas Terlarang';
+                const countBadge = v.count ? `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">Ke-${v.count}</span>` : `<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-600">#${violations.length - idx}</span>`;
+
+                return `
+                    <div class="p-3 bg-white hover:bg-slate-50/80 rounded-xl border border-slate-200 shadow-2xs transition space-y-1.5 text-left">
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                                <span class="w-6 h-6 rounded-lg bg-rose-50 flex items-center justify-center shrink-0 text-xs">
+                                    ${icon}
+                                </span>
+                                <span>${title}</span>
+                                ${countBadge}
+                            </div>
+                            <span class="text-[11px] font-mono text-slate-400 shrink-0 flex items-center gap-1">
+                                <i class="fa-regular fa-clock text-[10px]"></i> ${v.time}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 pl-7 leading-relaxed">
+                            ${escapeHtml(v.details || '-')}
+                        </p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function resetCurrentStudentViolations() {
+            if (!activeViolationStudent || !activeViolationStudent.nis) return;
+            const nis = activeViolationStudent.nis;
+            const name = activeViolationStudent.name;
+
+            const ok = await showConfirm(
+                `<div class="space-y-3">` +
+                `<p class="text-slate-700">Apakah Anda yakin ingin mereset hitungan kecurangan untuk siswa:<br><b>${escapeHtml(name)}</b> (NIS: <span class="font-mono font-medium text-slate-900">${escapeHtml(nis)}</span>)?</p>` +
+                `<div class="p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-900 leading-relaxed text-left flex items-start gap-2.5">` +
+                `<i class="fa-solid fa-circle-info text-rose-500 text-sm mt-0.5 shrink-0"></i>` +
+                `<div>Hitungan pelanggaran akan dikembalikan menjadi <b>0 kali</b>.</div>` +
+                `</div>` +
+                `</div>`,
+                'Reset Hitungan Pelanggaran',
+                'Batal',
+                'Reset Sekarang'
+            );
+            if (!ok) return;
+
+            let data;
+            let isNetworkOk = false;
+            try {
+                const res = await fetch(`${API_URL}?action=reset_student_violations`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nis: nis })
+                });
+                isNetworkOk = res.ok;
+                data = await res.json();
+            } catch (err) {
+                console.error('Reset violations network error:', err);
+                showAlert('Gagal menghubungi server. Periksa koneksi Anda.', 'Error');
+                return;
+            }
+
+            if (isNetworkOk && data && data.status === 'success') {
+                closeViolationModal();
+                await loadMonitoringData();
+                showToast(`Hitungan kecurangan siswa ${name} berhasil direset.`);
+            } else {
+                showAlert((data && data.message) || 'Gagal mereset pelanggaran.', 'Gagal');
+            }
+        }
+
+        // Real-time banner update when extension requests arrive
+        window.onExtensionRequestsUpdated = function(data) {
+            const banner = document.getElementById('mon-extension-alert-banner');
+            const text = document.getElementById('mon-extension-alert-text');
+            if (banner) {
+                const count = data?.pending_count || 0;
+                if (count > 0) {
+                    if (text) text.textContent = `Ada ${count} siswa meminta perpanjangan waktu!`;
+                    banner.classList.remove('hidden');
+                } else {
+                    banner.classList.add('hidden');
+                }
+            }
+            loadMonitoringData(true);
+        };
+    </script>
+</body>
+</html>

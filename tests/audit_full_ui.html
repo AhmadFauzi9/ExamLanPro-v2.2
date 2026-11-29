@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><pre id="result">Pengujian berjalan</pre>
+<iframe id="application" src="../index.html"></iframe>
+<script>
+(async () => {
+    const result = document.getElementById('result');
+    try {
+        const frame = document.getElementById('application');
+        await new Promise((resolve, reject) => { frame.onload = resolve; frame.onerror = reject; });
+        const win = frame.contentWindow;
+        const moduleUrl = path => new URL('../frontend/src/' + path, location.href).href;
+        const load = path => win.eval('import(' + JSON.stringify(moduleUrl(path)) + ')');
+        const [{ ExamContext }, { StudentContext }, { submitQuiz }] = await Promise.all([
+            load('context/ExamContext.js'), load('context/StudentContext.js'), load('components/quiz/QuizNavigation.js')
+        ]);
+        ExamContext.setAttemptToken('token-uji');
+        StudentContext.setStudent({nis:'123456', name:'Siswa Uji', classId:'7A'});
+        await submitQuiz();
+        await new Promise(resolve => setTimeout(resolve, 200));
+        const text = win.document.body.innerText;
+        if (!text.includes('Data gagal disimpan di server. Periksa penyimpanan dan coba lagi.')) throw Error('Pesan gagal tidak terlihat di halaman aplikasi.');
+        result.textContent = 'LULUS: halaman siswa menampilkan pesan gagal simpan dari API.';
+    } catch (e) { result.textContent = 'GAGAL: ' + e.message; }
+})();
+</script>

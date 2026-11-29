@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Ujian LAN Pro - Lab Komputer</title>
+    <!-- Local Vendor Assets (100% Offline LAN) -->
+    <script src="frontend/assets/vendor/tailwind/tailwind.js"></script>
+    <link rel="stylesheet" href="frontend/assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="frontend/assets/vendor/fonts/inter.css">
+    <script src="frontend/assets/vendor/sheetjs/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            800: '#1e40af',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <script>
+        // Mencegah kedip (flicker) form login saat reload / buka tab baru jika siswa memiliki sesi aktif
+        try {
+            const hasSess = (k) => sessionStorage.getItem(k) || localStorage.getItem(k);
+            if (hasSess('examlan_active_attempt') || hasSess('examlan_pending_exam_info') || hasSess('examlan_student_session') || hasSess('examlan_pending_resume_info')) {
+                document.documentElement.classList.add('has-active-session');
+            }
+        } catch (e) {}
+    </script>
+
+    <!-- Modular CSS Styles -->
+    <link rel="stylesheet" href="frontend/src/styles/main.css">
+    <link rel="stylesheet" href="frontend/src/styles/components.css">
+    <link rel="stylesheet" href="frontend/src/styles/tooltip.css">
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col m-0 p-0 overflow-x-hidden">
+
+    <!-- Modular Navbar Component -->
+    <div id="navbar-placeholder" data-mode="student"></div>
+
+    <main class="flex-1 w-full px-4 sm:px-6 lg:px-8 py-4 flex flex-col">
+
+        <!-- ================= STUDENT VIEW ================= -->
+        <div id="view-student" class="flex-1 flex flex-col">
+            
+            <!-- Student Login / Registration Card -->
+            <div id="student-login-card" class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-xl border border-slate-100 mt-4">
+                <div class="text-center mb-6">
+                    <div class="w-16 h-16 bg-brand-50 rounded-full flex items-center justify-center mx-auto mb-3 text-brand-600 text-2xl">
+                        <i class="fa-solid fa-id-card"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-800">Login Peserta Ujian</h2>
+                    <p class="text-slate-500 text-sm mt-1">Masukkan identitas Anda untuk melanjutkan ke ujian</p>
+                </div>
+
+                <div id="student-start-form" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1 ml-1">Pilih Paket Kuis / Ujian</label>
+                        <select id="student-quiz-select" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm bg-white" required>
+                            <!-- Populated dynamically from API -->
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1 ml-1">NIS (Nomor Induk Siswa - Maks 6 Angka)</label>
+                        <input type="text" id="student-nis" required maxlength="6" pattern="\d{6}" oninput="handleNisInput(this)" onblur="handleNisBlur(this)" onkeydown="if(event.key === 'Enter') handleStudentLogin(event)" placeholder="Contoh: 123456" autocomplete="off" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1 ml-1">Nama Lengkap Siswa</label>
+                        <input type="text" id="student-name" required placeholder="Contoh: Budi Santoso" oninput="handleNameInput(this)" onblur="handleNameBlur(this)" onkeydown="if(event.key === 'Enter') handleStudentLogin(event)" autocomplete="off" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1 ml-1">Kelas & Bagian</label>
+                        <input type="text" id="student-class" required placeholder="Contoh: 7A" onkeydown="if(event.key === 'Enter') handleStudentLogin(event)" autocomplete="off" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm">
+                    </div>
+
+                    <div id="student-password-container">
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1 ml-1">Kode Akses / Sandi Siswa</label>
+                        <div class="relative">
+                            <input type="text" id="student-auth-code" name="student_auth_code" required placeholder="Masukkan kode akses dari guru" maxlength="12" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" onkeydown="if(event.key === 'Enter') handleStudentLogin(event)" style="-webkit-text-security: disc; text-security: disc;" class="w-full px-3 py-1.5 pr-11 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm font-mono tracking-wider">
+                            <button type="button" onclick="toggleStudentLoginPassword()" class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-slate-600" title="Tampilkan/Sembunyikan Sandi">
+                                <i id="login-pass-icon" class="fa-solid fa-eye text-sm"></i>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-key text-slate-400 mr-1"></i> Kode akses diperoleh dari guru pengawas di Data Siswa.</p>
+                    </div>
+
+                    <button type="button" id="btn-student-login" onclick="handleStudentLogin(event)" class="w-full mt-4 bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2 px-4 rounded-xl shadow-lg shadow-brand-500/30 transition-all flex items-center justify-center gap-2">
+                        <span>Login</span>
+                        <i class="fa-solid fa-right-to-bracket text-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Informasi Data Ujian (Exam Info & Confirmation Screen) -->
+            <div id="student-exam-info-screen" class="hidden max-w-2xl mx-auto w-full bg-white p-5 sm:p-7 rounded-3xl shadow-xl border border-slate-100 mt-3 sm:mt-6 animate-in fade-in zoom-in-95 duration-200">
+                <!-- Header Card -->
+                <div class="text-center mb-5 pb-4 border-b border-slate-100">
+                    <div class="w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-tr from-brand-600 to-indigo-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 text-2xl sm:text-3xl shadow-lg shadow-brand-500/25">
+                        <i class="fa-solid fa-clipboard-check"></i>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">Informasi Data Ujian</h2>
+                    <p id="info-exam-subtitle" class="text-slate-500 text-xs sm:text-sm mt-1 max-w-md mx-auto">Periksa kelengkapan data peserta sebelum memulai ujian</p>
+                </div>
+
+                <!-- 1. Card Identitas Peserta -->
+                <div class="bg-gradient-to-br from-slate-50 via-slate-50/80 to-indigo-50/20 rounded-2xl p-4 sm:p-5 border border-slate-200/80 mb-4 shadow-2xs">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-200/70 mb-3.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                            <i class="fa-solid fa-id-card text-brand-600 text-sm"></i>
+                            <span>Identitas Peserta</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <i class="fa-solid fa-circle-check text-[9px]"></i>
+                            <span>Terverifikasi</span>
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs sm:text-sm">
+                        <div class="flex flex-col">
+                            <span class="text-slate-400 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">Nama Peserta</span>
+                            <span id="info-student-name" class="font-black text-slate-800 text-sm sm:text-base mt-0.5">-</span>
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-slate-400 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">Nomor Induk Siswa (NIS)</span>
+                            <div class="mt-0.5">
+                                <span id="info-student-nis" class="inline-block px-2.5 py-0.5 bg-white rounded-lg font-mono font-bold text-slate-700 text-xs sm:text-sm border border-slate-200/90 shadow-2xs">-</span>
+                            </div>
+                        </div>
+                        <div class="flex flex-col pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/50">
+                            <span class="text-slate-400 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">Kelas & Bagian</span>
+                            <span id="info-student-class" class="font-bold text-slate-700 text-xs sm:text-sm mt-0.5">-</span>
+                        </div>
+                        <div class="flex flex-col pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/50">
+                            <span class="text-slate-400 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">Tanggal Ujian</span>
+                            <span id="info-exam-date" class="font-semibold text-slate-700 text-xs sm:text-sm mt-0.5 flex items-center gap-1.5">
+                                <i class="fa-regular fa-calendar text-slate-400"></i>
+                                <span>-</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Card Rincian Paket Ujian & Spesifikasi Soal -->
+                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 mb-5 shadow-2xs">
+                    <div class="flex items-center gap-2 pb-3 border-b border-slate-100 mb-3">
+                        <i class="fa-solid fa-book-open-reader text-indigo-600 text-sm"></i>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Mata Pelajaran / Judul Ujian</span>
+                    </div>
+                    <div id="info-quiz-title" class="font-black text-brand-700 text-base sm:text-lg mb-4 leading-snug">-</div>
+
+                    <!-- Grid Info Spesifikasi -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70 text-center flex flex-col justify-center">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Jumlah Soal</span>
+                            <div id="info-quiz-questions" class="font-black text-slate-800 text-xs sm:text-sm">-</div>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70 text-center flex flex-col justify-center">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Durasi Waktu</span>
+                            <span id="info-quiz-duration" class="font-black text-slate-800 text-xs sm:text-sm">-</span>
+                        </div>
+                        <div class="bg-indigo-50/70 p-3 rounded-xl border border-indigo-100 text-center flex flex-col justify-center">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500 mb-0.5">Batas Kelulusan</span>
+                            <span id="info-quiz-kkm" class="font-black text-indigo-700 text-xs sm:text-sm">KKM: 75</span>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70 text-center flex flex-col justify-center">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Bentuk Soal</span>
+                            <div id="info-quiz-types" class="flex flex-wrap justify-center gap-1 mt-0.5">-</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Form Masukkan Token (Hanya Tampil Jika Kuis Memerlukan Token) -->
+                <div id="student-exam-token-container" class="bg-gradient-to-br from-amber-50/90 via-orange-50/50 to-amber-50/80 border-2 border-amber-300 rounded-2xl p-5 mb-5 text-center shadow-xs">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-xs uppercase tracking-wider mb-2">
+                        <i class="fa-solid fa-key text-amber-600"></i>
+                        <span>Token Ujian Diperlukan</span>
+                    </div>
+                    <p class="text-xs text-amber-800 mb-3 max-w-md mx-auto leading-relaxed">
+                        Kuis ini memerlukan Token Ujian dari guru pengawas ruang:
+                    </p>
+                    <div class="max-w-xs mx-auto">
+                        <input type="text" id="exam-token-input" maxlength="6"
+                            placeholder="------"
+                            autocomplete="off"
+                            oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);"
+                            onkeydown="if(event.key === 'Enter'){ event.preventDefault(); submitExamTokenAndStart(); }"
+                            class="w-full text-center font-mono text-2xl font-black tracking-[0.4em] uppercase py-2.5 px-4 rounded-xl border-2 border-amber-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/20 outline-none bg-white text-slate-900 shadow-inner transition-all">
+                    </div>
+                </div>
+
+                <!-- 4. Tombol Aksi -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button type="button" onclick="backToStudentLogin()" class="sm:w-2/5 py-3.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 hover:border-slate-300 text-slate-600 hover:text-slate-800 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
+                        <i class="fa-solid fa-arrow-left text-xs"></i>
+                        <span>Ganti Identitas / Logout</span>
+                    </button>
+                    <button type="button" onclick="submitExamTokenAndStart()" class="sm:w-3/5 py-3.5 px-6 rounded-xl bg-gradient-to-r from-brand-600 via-indigo-600 to-brand-600 hover:from-brand-700 hover:to-indigo-700 text-white font-black text-xs sm:text-sm shadow-lg shadow-brand-500/30 hover:shadow-xl hover:shadow-brand-500/40 transition-all flex items-center justify-center gap-2.5 cursor-pointer">
+                        <span>Mulai Mengerjakan Ujian</span>
+                        <i class="fa-solid fa-circle-play text-base"></i>
+                    </button>
+                </div>
+
+                <!-- Mini Notice Mode Kiosk -->
+                <div class="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-center gap-2 text-[11px] text-slate-400 text-center">
+                    <i class="fa-solid fa-shield-halved text-brand-500"></i>
+                    <span>Mode Kiosk Layar Penuh & Anti-Curang aktif otomatis saat ujian dimulai</span>
+                </div>
+            </div>
+
+            <!-- Screen Konfirmasi Lanjut Ujian (Setelah Reset Sesi Pengawas) -->
+            <div id="student-resume-token-screen" class="hidden max-w-xl mx-auto w-full bg-white p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-100 mt-4 sm:mt-6">
+                <div class="text-center mb-6 pb-4 border-b border-slate-100">
+                    <div class="w-16 h-16 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center mx-auto mb-3 text-amber-600 text-2xl shadow-xs">
+                        <i class="fa-solid fa-key"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-800 tracking-tight">Sesi Ujian Dipulihkan</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">Pengawas telah membuka kunci sesi Anda. Masukkan token ujian aktif terbaru untuk melanjutkan.</p>
+                </div>
+
+                <div class="bg-slate-50 rounded-xl p-4 sm:p-5 border border-slate-200/80 mb-6 text-xs sm:text-sm space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Nama Peserta:</span>
+                        <span id="resume-student-name" class="font-bold text-slate-800">-</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Nomor Induk Siswa (NIS):</span>
+                        <span id="resume-student-nis" class="font-mono font-bold text-slate-800">-</span>
+                    </div>
+                    <div class="flex items-center justify-between border-t border-slate-200/60 pt-2.5">
+                        <span class="text-slate-500 font-semibold text-[11px] uppercase tracking-wider">Paket Ujian:</span>
+                        <span id="resume-quiz-title" class="font-bold text-brand-700">-</span>
+                    </div>
+                </div>
+
+                <form id="resume-token-form" onsubmit="submitResumeToken(event)" class="space-y-5">
+                    <div class="bg-amber-50/80 border-2 border-amber-200/90 rounded-2xl p-5 text-center">
+                        <div class="flex items-center justify-center gap-2 text-amber-800 font-bold text-sm uppercase tracking-wider mb-1.5">
+                            <i class="fa-solid fa-key text-amber-600"></i>
+                            <span>Masukkan Token Ujian Aktif</span>
+                        </div>
+                        <p class="text-xs text-amber-700 mb-3 max-w-md mx-auto">
+                            Ketikkan token ujian aktif 6 karakter yang diberikan oleh guru pengawas.
+                        </p>
+                        <div class="max-w-xs mx-auto">
+                            <input type="text" id="resume-token-input" required maxlength="6"
+                                placeholder="------"
+                                autocomplete="off"
+                                oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);"
+                                class="w-full text-center font-mono text-2xl font-black tracking-[0.35em] uppercase py-3 px-4 rounded-xl border-2 border-amber-300 focus:border-brand-600 focus:ring-4 focus:ring-brand-500/20 outline-none bg-white text-slate-900 shadow-inner transition-all">
+                        </div>
+                        <p class="text-[10px] text-amber-700 mt-2">Minta token terbaru kepada pengawas jika token telah berganti/kedaluwarsa.</p>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <button type="button" onclick="cancelResumeTokenScreen()" class="sm:w-1/3 py-3 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm transition-all flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-arrow-left"></i>
+                            <span>Batal</span>
+                        </button>
+                        <button type="submit" id="btn-submit-resume-token" class="sm:w-2/3 py-3 px-6 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-brand-500/30 transition-all flex items-center justify-center gap-2">
+                            <span>Lanjutkan Ujian</span>
+                            <i class="fa-solid fa-circle-play text-base"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Quiz Screen -->
+            <div id="student-quiz-screen" class="hidden w-full flex-1 flex flex-col justify-between gap-4">
+                <!-- Header Info Bar -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-brand-100 rounded-lg flex items-center justify-center text-brand-700 font-bold text-lg">
+                            <i class="fa-solid fa-file-pen"></i>
+                        </div>
+                        <div>
+                            <h3 id="active-quiz-title" class="font-bold text-slate-800">Judul Ujian</h3>
+                            <p id="active-student-info" class="text-xs text-slate-500">NIS: - | Siswa: - | Kelas: -</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 sm:gap-4 flex-wrap">
+                        <button type="button" id="btn-header-reload" onclick="promptReloadExam()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 border border-slate-300 transition cursor-pointer" title="Muat ulang data ujian jika koneksi terputus atau atas instruksi pengawas">
+                            <i class="fa-solid fa-rotate text-[11px]"></i>
+                            <span class="hidden sm:inline">Refresh</span>
+                        </button>
+                        <div class="bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg border border-amber-200 text-xs font-semibold flex items-center gap-2">
+                            <i class="fa-solid fa-clock"></i>
+                            <span id="quiz-timer">--:--</span>
+                        </div>
+                        <div class="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg">
+                            Soal <span id="current-question-num">1</span> dari <span id="total-questions-num">0</span>
+                        </div>
+                        <span id="save-status" class="text-xs font-medium text-slate-500">⟳ Menyambungkan…</span>
+                    </div>
+                </div>
+
+                <!-- Question + Sidebar Navigation -->
+                <div class="relative flex-1 grid grid-cols-1 lg:grid-cols-[190px_minmax(0,1fr)] gap-5 items-start">
+                    <aside class="bg-white p-4 rounded-2xl shadow-md border border-slate-200 lg:sticky lg:top-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="text-xs font-bold text-slate-800"><i class="fa-solid fa-list-ol text-brand-600 mr-1"></i> Navigasi Soal</h4>
+                            <span id="answered-count" class="text-[10px] font-bold text-slate-500">0/0</span>
+                        </div>
+                        <div id="question-sidebar" class="grid grid-cols-5 lg:grid-cols-4 gap-1.5 max-h-72 overflow-y-auto custom-scrollbar p-1"></div>
+                        <div class="mt-3 pt-3 border-t border-slate-100 space-y-1.5 text-[10px] text-slate-500">
+                            <div><span class="inline-block w-2.5 h-2.5 rounded bg-brand-600 mr-1"></span> Sedang dibuka</div>
+                            <div><span class="inline-block w-2.5 h-2.5 rounded bg-emerald-500 mr-1"></span> Sudah dijawab</div>
+                            <div><span class="inline-block w-2.5 h-2.5 rounded bg-slate-200 mr-1"></span> Belum dijawab</div>
+                        </div>
+                    </aside>
+                    <div id="question-card" class="bg-white p-6 sm:p-8 rounded-2xl shadow-md border border-slate-200 space-y-6">
+                    <!-- Dynamic Question Content -->
+                    </div>
+                </div>
+
+                <!-- Navigation Controls -->
+                <div class="flex items-center justify-between">
+                    <button id="btn-prev-question" onclick="navigateQuestion(-1)" class="px-3 py-1.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-medium text-sm flex items-center gap-2 disabled:opacity-50">
+                        <i class="fa-solid fa-chevron-left text-xs"></i> Sebelumnya
+                    </button>
+
+                    <button id="btn-next-question" onclick="navigateQuestion(1)" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-sm flex items-center gap-2 shadow">
+                        Selanjutnya <i class="fa-solid fa-chevron-right text-xs"></i>
+                    </button>
+                    
+                    <button id="btn-submit-quiz" onclick="confirmSubmitQuiz()" class="hidden px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center gap-2 shadow-md">
+                        <i class="fa-solid fa-paper-plane"></i> Kirim Jawaban
+                    </button>
+                </div>
+
+                <!-- Time Out Overlay (Fixed Viewport Coverage) -->
+                <div id="timeout-overlay" class="hidden fixed inset-0 bg-slate-900/90 backdrop-blur-md z-[100] flex flex-col items-center justify-center p-6 text-center">
+                    <div class="w-16 h-16 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-3xl mb-4 border border-amber-500/30">
+                        <i class="fa-solid fa-hourglass-end"></i>
+                    </div>
+                    <h3 class="text-2xl font-bold text-white mb-2">Waktu Ujian Habis</h3>
+                    <p class="text-slate-300 text-sm max-w-md mb-6 leading-relaxed">
+                        Waktu pengerjaan telah selesai. Seluruh jawaban Anda telah disimpan otomatis oleh server. Silakan kirimkan ujian atau ajukan perpanjangan waktu ke pengawas/guru.
+                    </p>
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <button id="btn-request-extension" type="button" onclick="requestTimeExtension()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-lg transition">
+                            <i class="fa-solid fa-clock-rotate-left"></i> <span>Minta Perpanjangan Waktu</span>
+                        </button>
+                        <button id="btn-timeout-submit" type="button" onclick="submitFinalTimeOut()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-2 shadow-lg transition">
+                            <i class="fa-solid fa-square-check"></i> Lihat Hasil Ujian
+                        </button>
+                    </div>
+                    <p id="extension-status-msg" class="hidden text-xs text-amber-300 font-medium mt-4 bg-amber-500/10 px-4 py-2 rounded-lg border border-amber-500/20"></p>
+                </div>
+
+                <!-- Mode Kiosk Resmi - Violation / Lock Overlay -->
+                <div id="violation-overlay" class="hidden fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[110] flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
+                    <div class="w-16 h-16 rounded-2xl bg-rose-500/20 text-rose-500 flex items-center justify-center text-3xl mb-4 border border-rose-500/40 animate-pulse">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <span class="text-[11px] font-black uppercase tracking-widest text-rose-400 bg-rose-500/20 px-3.5 py-1 rounded-full border border-rose-500/30 mb-3 flex items-center gap-1.5">
+                        <i class="fa-solid fa-shield-halved"></i> Mode Kiosk Resmi CBT
+                    </span>
+                    <h3 class="text-2xl font-black text-white mb-2">Mode Kiosk Resmi Terkunci</h3>
+                    <p id="violation-overlay-msg" class="text-slate-300 text-sm max-w-lg mb-6 leading-relaxed">
+                        Layar pengerjaan soal dikunci dalam Mode Kiosk Resmi karena terdeteksi keluar dari layar ujian atau fokus berpindah ke aplikasi lain.
+                    </p>
+
+                    <div class="bg-rose-950/70 border border-rose-500/40 rounded-xl px-5 py-2.5 mb-6 text-xs text-rose-200 font-semibold flex items-center gap-3">
+                        <i class="fa-solid fa-bell text-rose-400 text-base animate-bounce"></i>
+                        <span>Total Pelanggaran: <strong id="violation-overlay-count" class="text-white text-base font-black underline">1</strong> kali</span>
+                    </div>
+
+                    <button type="button" onclick="resumeFullScreenAndExam()" class="px-7 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-rose-600/50 transition-all hover:scale-105">
+                        <i class="fa-solid fa-lock-open text-base"></i> <span>Buka Kunci Layar</span>
+                    </button>
+                </div>
+
+                <!-- Fullscreen / Mode Kiosk Restoration Overlay -->
+                <div id="fullscreen-restore-overlay" class="hidden fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[120] flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
+                    <div class="w-16 h-16 rounded-2xl bg-blue-500/20 text-blue-300 flex items-center justify-center mb-4 border border-blue-400/50 animate-pulse text-2xl shadow-lg shadow-blue-500/20">
+                        <i class="fa-solid fa-expand text-blue-300 text-2xl"></i>
+                    </div>
+                    <span class="text-[11px] font-black uppercase tracking-widest text-sky-200 bg-sky-900/70 px-4 py-1.5 rounded-full border border-sky-400/60 mb-3 flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-shield-halved text-sky-300 text-xs"></i>
+                        <span class="text-white font-bold tracking-wider">Mode Kiosk Resmi CBT</span>
+                    </span>
+                    <h3 class="text-2xl font-black text-white mb-2">Mode Kiosk Resmi Diperlukan</h3>
+                    <p class="text-slate-300 text-sm max-w-md mb-6 leading-relaxed">
+                        Halaman ujian baru saja dimuat ulang. Sesuai ketentuan resmi CBT, Anda wajib berada dalam Mode Kiosk Resmi untuk melanjutkan pengerjaan soal.
+                    </p>
+
+                    <button type="button" onclick="activateFullScreenFromOverlay()" class="px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center gap-2.5 shadow-xl shadow-blue-500/40 transition-all hover:scale-105 active:scale-95 cursor-pointer">
+                        <i class="fa-solid fa-expand text-base"></i>
+                        <span>Masuk Mode Kiosk & Lanjutkan Ujian</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Result & Feedback Screen -->
+            <div id="student-result-screen" class="hidden max-w-4xl mx-auto space-y-6">
+                <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-lg border border-slate-200 text-center space-y-4">
+                    <div class="inline-flex p-4 rounded-full bg-emerald-100 text-emerald-600 mb-2">
+                        <i class="fa-solid fa-circle-check text-4xl"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-800">Ujian Selesai!</h2>
+                    <p class="text-slate-500 text-sm">Jawaban Anda telah berhasil tersimpan di server lokal via API.</p>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-2xl mx-auto pt-4">
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <p class="text-xs text-slate-500 font-medium">Skor Akhir</p>
+                            <p id="res-score" class="text-3xl font-extrabold text-brand-600 mt-1">0</p>
+                        </div>
+                        <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+                            <p class="text-xs text-emerald-600 font-medium">Benar</p>
+                            <p id="res-correct" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+                        </div>
+                        <div class="bg-rose-50 p-4 rounded-xl border border-rose-100">
+                            <p class="text-xs text-rose-600 font-medium">Salah</p>
+                            <p id="res-incorrect" class="text-3xl font-extrabold text-rose-600 mt-1">0</p>
+                        </div>
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <p class="text-xs text-slate-500 font-medium">Akurasi</p>
+                            <p id="res-percentage" class="text-3xl font-extrabold text-slate-700 mt-1">0%</p>
+                        </div>
+                    </div>
+
+                    <div id="res-kkm-status-banner" class="max-w-md mx-auto py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border bg-emerald-50 text-emerald-800 border-emerald-200 shadow-2xs">
+                        <i id="res-kkm-status-icon" class="fa-solid fa-circle-check text-emerald-600"></i>
+                        <span id="res-kkm-status-text">TUNTAS KKM (Batas KKM: 75)</span>
+                    </div>
+
+                    <div class="pt-4 flex justify-center gap-3">
+                        <button onclick="resetStudentView()" class="px-5 py-2.5 bg-slate-800 text-white rounded-xl text-sm font-medium hover:bg-slate-700 transition">
+                            <i class="fa-solid fa-house mr-1"></i> Kembali ke Halaman Utama
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-md border border-slate-200 space-y-6">
+                    <div class="border-b pb-4">
+                        <h3 class="text-lg font-bold text-slate-800">Pembahasan & Evaluasi Detail</h3>
+                        <p class="text-xs text-slate-500">Tinjau kembali jawaban Anda beserta penjelasannya.</p>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div>
+                            <p class="text-sm font-bold text-slate-700">Jawaban & Pembahasan</p>
+                            <p id="answer-review-status" class="text-xs text-slate-500 mt-0.5">Jawaban benar dan pembahasan disembunyikan.</p>
+                        </div>
+                    </div>
+
+                    <div id="breakdown-list" class="space-y-6 hidden">
+                        <!-- Dynamic Detailed Feedback Items -->
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- MODAL KONFIRMASI MUAT ULANG (F5 / REFRESH) -->
+    <div id="modal-confirm-reload" class="hidden fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-[130] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center animate-in fade-in duration-150">
+            <div class="w-14 h-14 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-center mx-auto mb-3 text-amber-600 text-2xl">
+                <i class="fa-solid fa-arrows-rotate"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-800">Muat Ulang Halaman Ujian?</h3>
+            <p class="text-slate-600 text-xs mt-2 leading-relaxed">
+                Data soal, jawaban, dan status koneksi server akan disinkronkan kembali tanpa keluar dari mode layar penuh.
+            </p>
+            <div class="flex items-center justify-center gap-2.5 mt-5">
+                <button type="button" onclick="closeConfirmReloadModal()" class="flex-1 py-2.5 px-4 border border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">
+                    Batal
+                </button>
+                <button type="button" onclick="executeLiveReload()" class="flex-1 py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-md shadow-brand-500/30 transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-rotate text-xs"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL NOTIFIKASI APLIKASI -->
+    <div id="app-modal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div class="flex items-start gap-3">
+                <div id="app-modal-icon" class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-circle-info"></i></div>
+                <div class="flex-1 min-w-0">
+                    <h3 id="app-modal-title" class="font-bold text-slate-800">Informasi</h3>
+                    <div id="app-modal-message" class="text-sm text-slate-600 mt-2 whitespace-pre-line leading-relaxed"></div>
+                </div>
+                <button type="button" onclick="closeAppModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="app-modal-actions" class="flex justify-end gap-2 mt-6">
+                <button type="button" onclick="closeAppModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- Modular Navigation System -->
+    <script src="frontend/admin/assets/js/modular-nav.js"></script>
+    <!-- Application ES Module Entry Point -->
+    <script type="module" src="frontend/src/app/app.js"></script>
+</body>
+</html>

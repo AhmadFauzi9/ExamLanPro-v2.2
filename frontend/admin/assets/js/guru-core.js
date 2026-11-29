@@ -1,0 +1,685 @@
+/**
+ * ExamLAN Pro - Teacher Dashboard Core Module (DRY Shared JS)
+ */
+const APP_ROOT = (function() {
+    const p = window.location.pathname;
+    const idx = p.indexOf('/frontend');
+    if (idx !== -1) {
+        return p.substring(0, idx) + '/';
+    }
+    const idx2 = p.indexOf('/admin');
+    if (idx2 !== -1) {
+        return p.substring(0, idx2) + '/';
+    }
+    const idx3 = p.indexOf('/guru');
+    if (idx3 !== -1) {
+        return p.substring(0, idx3) + '/';
+    }
+    const lastSlash = p.lastIndexOf('/');
+    if (lastSlash > 0) {
+        return p.substring(0, lastSlash + 1);
+    }
+    return '/';
+})();
+
+const GURU_BASE = (function() {
+    const p = window.location.pathname;
+    const idx = p.indexOf('/frontend');
+    if (idx !== -1) {
+        const adminIdx = p.indexOf('/admin');
+        if (adminIdx !== -1) return p.substring(0, adminIdx + 6) + '/';
+    }
+    const idx2 = p.indexOf('/admin');
+    if (idx2 !== -1) {
+        return p.substring(0, idx2 + 6) + '/';
+    }
+    return APP_ROOT + 'admin/';
+})();
+
+const API_URL = APP_ROOT + 'api.php';
+
+let dbData = {
+    questions: [],
+    results: [],
+    students: [],
+    settings: { require_student_password: true },
+    audit_logs: []
+};
+window.dbData = dbData;
+let isServerAuthenticated = false;
+let pendingExtensionRequests = [];
+let adminExtensionPollInterval = null;
+
+// ================= MODAL & DIALOG HELPERS =================
+function toggleModal(modalId, show) {
+    const modal = document.getElementById(modalId);
+    if (!modal) return;
+    if (show) {
+        modal.classList.remove('hidden');
+    } else {
+        modal.classList.add('hidden');
+    }
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+window.escapeHtml = escapeHtml;
+
+function safeAnswerHtml(value) {
+    const doc = new DOMParser().parseFromString(String(value || ''), 'text/html');
+    function clean(node) {
+        if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.nodeValue);
+        if (node.nodeType !== Node.ELEMENT_NODE) return '';
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'br') return '<br>';
+        if (tag === 'b' || tag === 'strong' || tag === 'span') {
+            return `<${tag}>${Array.from(node.childNodes, clean).join('')}</${tag}>`;
+        }
+        return '';
+    }
+    return Array.from(doc.body.childNodes, clean).join('');
+}
+
+function appAlert(message, title = 'Informasi') {
+    return new Promise((resolve) => {
+        let alertModal = document.getElementById('core-app-alert-modal');
+        if (!alertModal) {
+            alertModal = document.createElement('div');
+            alertModal.id = 'core-app-alert-modal';
+            alertModal.className = 'fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4';
+            alertModal.style.zIndex = '99999';
+            alertModal.innerHTML = `
+                <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 border border-slate-200">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center shrink-0 text-lg">
+                            <i class="fa-solid fa-circle-info"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <h4 id="core-alert-title" class="font-bold text-slate-800 text-sm"></h4>
+                            <div id="core-alert-message" class="text-xs text-slate-600 mt-1.5 leading-relaxed"></div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-2 border-t border-slate-100">
+                        <button id="core-alert-ok-btn" class="px-4 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition">OK</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(alertModal);
+        }
+        document.getElementById('core-alert-title').innerText = title;
+        const alertMsgEl = document.getElementById('core-alert-message');
+        const formattedMsg = (typeof message === 'string' && !message.includes('<') && message.includes('\n'))
+            ? message.replace(/\n/g, '<br>')
+            : message;
+        alertMsgEl.innerHTML = formattedMsg;
+        alertModal.style.zIndex = '99999';
+        alertModal.classList.remove('hidden');
+
+        const okBtn = document.getElementById('core-alert-ok-btn');
+        const clickHandler = () => {
+            alertModal.classList.add('hidden');
+            okBtn.removeEventListener('click', clickHandler);
+            resolve(true);
+        };
+        okBtn.addEventListener('click', clickHandler);
+    });
+}
+
+function appConfirm(message, title = 'Konfirmasi', cancelText = 'Batal', okText = 'Ya, Lanjutkan') {
+    return new Promise((resolve) => {
+        let confirmModal = document.getElementById('core-app-confirm-modal');
+        if (!confirmModal) {
+            confirmModal = document.createElement('div');
+            confirmModal.id = 'core-app-confirm-modal';
+            confirmModal.className = 'fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4';
+            confirmModal.style.zIndex = '99999';
+            confirmModal.innerHTML = `
+                <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 border border-slate-200">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 text-lg">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <h4 id="core-confirm-title" class="font-bold text-slate-800 text-sm"></h4>
+                            <div id="core-confirm-message" class="text-xs text-slate-600 mt-1.5 leading-relaxed"></div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end items-center gap-2 pt-2 border-t border-slate-100">
+                        <button id="core-confirm-cancel-btn" class="px-3.5 py-1.5 border border-slate-300 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-semibold transition cursor-pointer">Batal</button>
+                        <button id="core-confirm-ok-btn" class="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition cursor-pointer">OK</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(confirmModal);
+        }
+        document.getElementById('core-confirm-title').innerText = title;
+        const confirmMsgEl = document.getElementById('core-confirm-message');
+        const formattedMsg = (typeof message === 'string' && !message.includes('<') && message.includes('\n'))
+            ? message.replace(/\n/g, '<br>')
+            : message;
+        confirmMsgEl.innerHTML = formattedMsg;
+        const cancelBtn = document.getElementById('core-confirm-cancel-btn');
+        const okBtn = document.getElementById('core-confirm-ok-btn');
+        cancelBtn.innerText = cancelText;
+        okBtn.innerText = okText;
+        confirmModal.style.zIndex = '99999';
+        confirmModal.classList.remove('hidden');
+
+        const onCancel = () => {
+            confirmModal.classList.add('hidden');
+            cleanup();
+            resolve(false);
+        };
+        const onOk = () => {
+            confirmModal.classList.add('hidden');
+            cleanup();
+            resolve(true);
+        };
+        function cleanup() {
+            cancelBtn.removeEventListener('click', onCancel);
+            okBtn.removeEventListener('click', onOk);
+        }
+        cancelBtn.addEventListener('click', onCancel);
+        okBtn.addEventListener('click', onOk);
+    });
+}
+
+function appToast(message, type = 'success') {
+    let container = document.getElementById('core-app-toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'core-app-toast-container';
+        container.className = 'fixed bottom-5 right-5 z-[99999] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    const bgClass =
+        type === 'danger' || type === 'error'
+            ? 'bg-rose-600 text-white'
+            : type === 'warning'
+            ? 'bg-amber-500 text-slate-900'
+            : type === 'info'
+            ? 'bg-sky-600 text-white'
+            : 'bg-emerald-600 text-white';
+
+    const icon =
+        type === 'danger' || type === 'error'
+            ? 'fa-circle-xmark'
+            : type === 'warning'
+            ? 'fa-triangle-exclamation'
+            : type === 'info'
+            ? 'fa-circle-info'
+            : 'fa-circle-check';
+
+    toast.className = `p-3.5 rounded-xl shadow-xl flex items-center gap-3 text-xs sm:text-sm font-semibold pointer-events-auto cursor-pointer transition-all duration-300 transform translate-y-2 opacity-0 ${bgClass}`;
+    toast.innerHTML = `<i class="fa-solid ${icon} text-base shrink-0"></i> <span class="flex-1 leading-snug">${escapeHtml(message)}</span>`;
+    toast.onclick = () => {
+        toast.classList.add('opacity-0', 'translate-x-full');
+        setTimeout(() => toast.remove(), 250);
+    };
+
+    container.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+    });
+
+    setTimeout(() => {
+        if (toast.parentNode) {
+            toast.classList.add('opacity-0', 'translate-x-full');
+            setTimeout(() => toast.remove(), 250);
+        }
+    }, 4000);
+}
+window.appToast = appToast;
+window.showToast = appToast;
+
+// ================= AUTHENTICATION & SESSION =================
+async function requireInitialPasswordChange() {
+    let modal = document.getElementById('initial-password-change-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'initial-password-change-modal';
+        modal.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4';
+        modal.innerHTML = `<form class="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl"><h2 class="text-lg font-bold">Ganti Password Awal</h2><p class="mt-2 text-sm text-slate-600">Buat password baru minimal 8 karakter untuk melanjutkan.</p><input name="password" type="password" minlength="8" required autocomplete="new-password" class="mt-4 w-full rounded-lg border p-2" placeholder="Password baru"><input name="confirmation" type="password" minlength="8" required autocomplete="new-password" class="mt-2 w-full rounded-lg border p-2" placeholder="Ulangi password baru"><p class="initial-password-error mt-2 text-sm text-red-600" role="alert"></p><button class="mt-4 w-full rounded-lg bg-blue-600 p-2 font-bold text-white" type="submit">Simpan Password</button></form>`;
+        document.body.appendChild(modal);
+    }
+    modal.classList.remove('hidden');
+    return new Promise(resolve => {
+        const form = modal.querySelector('form');
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const password = form.elements.password.value;
+            const error = modal.querySelector('.initial-password-error');
+            if (password !== form.elements.confirmation.value) {
+                error.textContent = 'Password dan konfirmasi tidak sama.';
+                return;
+            }
+            const button = form.querySelector('button');
+            button.disabled = true;
+            try {
+                const res = await fetch(`${API_URL}?action=change_teacher_password`, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ new_password: password })
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') {
+                    error.textContent = data.message || 'Password gagal disimpan.';
+                    return;
+                }
+                form.reset();
+                modal.classList.add('hidden');
+                resolve();
+            } catch (e) {
+                error.textContent = 'Tidak dapat menghubungi server. Coba lagi.';
+            } finally {
+                button.disabled = false;
+            }
+        };
+        form.elements.password.focus();
+    });
+}
+
+async function checkServerSession(onSuccessCallback = null) {
+    try {
+        const res = await fetch(`${API_URL}?action=check_session`, {
+            credentials: 'same-origin',
+            cache: 'no-store'
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.authenticated) {
+                if (data.must_change_password) await requireInitialPasswordChange();
+                isServerAuthenticated = true;
+                const authModal = document.getElementById('server-auth-modal');
+                if (authModal) authModal.classList.add('hidden');
+                startAdminExtensionPolling();
+                await fetchDataFromAPI(onSuccessCallback);
+                return true;
+            }
+        }
+    } catch (e) {
+        console.warn('Cek sesi guru gagal:', e);
+    }
+    lockTeacherServer();
+    return false;
+}
+
+function lockTeacherServer() {
+    isServerAuthenticated = false;
+    clearInterval(adminExtensionPollInterval);
+    const authModal = document.getElementById('server-auth-modal');
+    if (authModal) {
+        authModal.classList.remove('hidden');
+        const input = document.getElementById('server-password-input');
+        if (input) {
+            input.value = '';
+            input.focus();
+        }
+    }
+}
+
+async function verifyServerPassword(e, onSuccessCallback = null) {
+    if (e && e.preventDefault) e.preventDefault();
+    const input = document.getElementById('server-password-input');
+    if (!input) return;
+    const pwd = input.value;
+    input.value = ''; // Segera hapus nilai dari DOM agar browser tidak menawarkan simpan sandi
+    try {
+        const res = await fetch(`${API_URL}?action=teacher_login`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pwd })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+            appAlert(data.message || 'Password salah!', 'Login Gagal');
+            input.value = '';
+            input.focus();
+            return;
+        }
+        if (data.must_change_password) await requireInitialPasswordChange();
+        isServerAuthenticated = true;
+        const authModal = document.getElementById('server-auth-modal');
+        if (authModal) authModal.classList.add('hidden');
+        startAdminExtensionPolling();
+        await fetchDataFromAPI(onSuccessCallback);
+        if (typeof onSuccessCallback === 'function') {
+            onSuccessCallback(dbData);
+        } else if (typeof window.onDataLoaded === 'function') {
+            window.onDataLoaded(dbData);
+        } else {
+            window.location.reload();
+        }
+    } catch (err) {
+        appAlert('Gagal menghubungi server.', 'Koneksi Terputus');
+    }
+}
+
+async function handleLogout() {
+    if (await appConfirm('Yakin ingin keluar dari dashboard guru?', 'Logout Guru', 'Batal', 'Keluar')) {
+        try {
+            await fetch(`${API_URL}?action=teacher_logout`, { method: 'POST', credentials: 'same-origin' });
+        } catch (e) {}
+        lockTeacherServer();
+    }
+}
+
+// ================= FETCH SERVER DATA =================
+async function fetchDataFromAPI(onSuccessCallback = null) {
+    if (!isServerAuthenticated) return;
+    try {
+        const res = await fetch(`${API_URL}?action=get_data`, { credentials: 'same-origin', cache: 'no-store' });
+        if (res.status === 403) {
+            lockTeacherServer();
+            return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        dbData = data;
+        if (!dbData.questions) dbData.questions = [];
+        if (!dbData.results) dbData.results = [];
+        if (!dbData.students) dbData.students = [];
+        if (!dbData.settings) dbData.settings = { require_student_password: true };
+        window.dbData = dbData;
+
+        if (typeof onSuccessCallback === 'function') {
+            onSuccessCallback(dbData);
+        }
+    } catch (err) {
+        console.error('Gagal memuat data dari server:', err);
+    }
+}
+
+// ================= PERPANJANGAN WAKTU (NOTIFIKASI BELL) =================
+function startAdminExtensionPolling() {
+    clearInterval(adminExtensionPollInterval);
+    fetchExtensionRequests();
+    adminExtensionPollInterval = setInterval(fetchExtensionRequests, 8000);
+}
+
+async function fetchExtensionRequests() {
+    if (!isServerAuthenticated) return;
+    try {
+        const res = await fetch(`${API_URL}?action=check_extension_requests`, { credentials: 'same-origin', cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        pendingExtensionRequests = data.requests || [];
+        const count = data.pending_count ?? pendingExtensionRequests.length;
+
+        // 1. Update Red Badge di Sidebar Menu "Permintaan Waktu"
+        const sidebarBadge = document.getElementById('sidebar-notif-badge');
+        if (sidebarBadge) {
+            if (count > 0) {
+                sidebarBadge.innerText = count;
+                sidebarBadge.classList.remove('hidden');
+            } else {
+                sidebarBadge.classList.add('hidden');
+            }
+        }
+
+        // 2. Update Red Dot di Tombol Bell Header
+        const dot = document.getElementById('admin-bell-dot');
+        const badge = document.getElementById('extension-count-badge');
+        if (dot) {
+            if (count > 0) dot.classList.remove('hidden');
+            else dot.classList.add('hidden');
+        }
+        if (badge) badge.innerText = count;
+
+        renderExtensionDropdownItems();
+
+        // 3. Update Alert Banner Permintaan Waktu (di Monitoring, Hasil Ujian, dsb jika ada)
+        const banner = document.getElementById('mon-extension-alert-banner') || document.getElementById('extension-alert-banner');
+        const text = document.getElementById('mon-extension-alert-text') || document.getElementById('extension-alert-text');
+        if (banner) {
+            if (count > 0) {
+                if (text) text.textContent = `Ada ${count} siswa meminta perpanjangan waktu!`;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        // 4. Callback jika berada di halaman Notifikasi / Permintaan Waktu
+        if (typeof window.onExtensionRequestsUpdated === 'function') {
+            window.onExtensionRequestsUpdated(data);
+        }
+    } catch (e) {}
+}
+
+function toggleExtensionDropdown() {
+    // Arahkan langsung ke halaman notifikasi jika dibuka
+    window.location.href = `${GURU_BASE}notifikasi/`;
+}
+
+function renderExtensionDropdownItems() {
+    const list = document.getElementById('extension-request-list');
+    if (!list) return;
+    if (pendingExtensionRequests.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Tidak ada permintaan perpanjangan waktu.</p>`;
+        return;
+    }
+    list.innerHTML = pendingExtensionRequests.map(req => {
+        const targetToken = req.token_hash || req.id || req.nis;
+        return `
+            <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs">
+                <div class="flex items-center justify-between font-bold text-slate-800">
+                    <span>${escapeHtml(req.name)} (${escapeHtml(req.class)})</span>
+                    <span class="text-[10px] text-slate-400 font-mono">NIS: ${escapeHtml(req.nis)}</span>
+                </div>
+                <p class="text-[11px] text-slate-500">Kuis: ${escapeHtml(req.quiz_title)}</p>
+                <div class="flex items-center justify-end gap-1.5 pt-1">
+                    <button type="button" onclick="handleExtensionDecision('${escapeHtml(targetToken)}', false)" class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 rounded-lg text-[11px] font-semibold">Tolak</button>
+                    <button type="button" onclick="handleExtensionDecision('${escapeHtml(targetToken)}', true, 15)" class="px-2.5 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-[11px] font-bold">+15 Menit</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function handleExtensionDecision(tokenHash, approve, minutes = 15) {
+    try {
+        const action = approve ? 'approve_extension' : 'reject_extension';
+        const res = await fetch(`${API_URL}?action=${action}`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token_hash: tokenHash, approve: approve, minutes: parseInt(minutes) || 15 })
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'success') {
+            appAlert(data.message || (approve ? `Perpanjangan waktu ${minutes} menit berhasil diberikan.` : 'Permintaan waktu ditolak.'), 'Permintaan Waktu');
+            await fetchExtensionRequests();
+        } else {
+            appAlert(data.message || 'Gagal memproses permintaan waktu.', 'Perhatian');
+        }
+    } catch (e) {
+        appAlert('Gagal memproses perpanjangan waktu. Periksa koneksi server.', 'Error');
+    }
+}
+
+async function quickGrantExtension(tokenHash, nis, minutes = 15) {
+    if (await appConfirm(`Berikan tambahan waktu ${minutes} menit untuk siswa ini?`, 'Konfirmasi Perpanjangan Waktu', 'Batal', `Beri +${minutes} Menit`)) {
+        try {
+            const res = await fetch(`${API_URL}?action=approve_extension`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token_hash: tokenHash || '', nis: nis || '', minutes: parseInt(minutes) || 15 })
+            });
+            const data = await res.json();
+            if (res.ok && data.status === 'success') {
+                appAlert(data.message || `Perpanjangan waktu ${minutes} menit berhasil diberikan.`, 'Berhasil');
+                await fetchExtensionRequests();
+                if (typeof window.onExtensionRequestsUpdated === 'function') {
+                    window.onExtensionRequestsUpdated();
+                } else if (typeof loadMonitoringData === 'function') {
+                    loadMonitoringData(true);
+                }
+            } else {
+                appAlert(data.message || 'Gagal memberikan perpanjangan waktu.', 'Perhatian');
+            }
+        } catch (e) {
+            appAlert('Gagal memproses perpanjangan waktu. Periksa koneksi server.', 'Error');
+        }
+    }
+}
+
+window.handleExtensionDecision = handleExtensionDecision;
+window.quickGrantExtension = quickGrantExtension;
+
+// ================= UNIVERSAL CUSTOM TOOLTIP SYSTEM =================
+// Menghilangkan tooltip default browser (alt/title bawaan) saat elemen disorot,
+// dan menggantikannya dengan floating custom tooltip yang modern, cepat, dan rapi.
+(function initGlobalTooltipSystem() {
+    let tooltipEl = null;
+    let currentTarget = null;
+    let hideTimer = null;
+
+    function getOrCreateTooltip() {
+        if (!tooltipEl) {
+            tooltipEl = document.getElementById('app-global-tooltip');
+            if (!tooltipEl) {
+                tooltipEl = document.createElement('div');
+                tooltipEl.id = 'app-global-tooltip';
+                document.body.appendChild(tooltipEl);
+            }
+        }
+        return tooltipEl;
+    }
+
+    function sanitizeElement(el) {
+        if (!el || !(el instanceof Element)) return;
+        if (el.hasAttribute('title')) {
+            const val = el.getAttribute('title');
+            if (val && val.trim()) {
+                el.setAttribute('data-tooltip', val.trim());
+            }
+            el.removeAttribute('title');
+        }
+        if (el.hasAttribute('alt')) {
+            const altVal = el.getAttribute('alt');
+            if (altVal && altVal.trim() && !el.getAttribute('data-tooltip')) {
+                el.setAttribute('data-tooltip', altVal.trim());
+            }
+        }
+    }
+
+    function showTooltipFor(target) {
+        const text = target.getAttribute('data-tooltip');
+        if (!text || !text.trim()) return;
+
+        const tip = getOrCreateTooltip();
+        tip.textContent = text.trim();
+        tip.style.display = 'block';
+
+        const rect = target.getBoundingClientRect();
+        const tipRect = tip.getBoundingClientRect();
+
+        let top = rect.top - tipRect.height - 7;
+        let left = rect.left + (rect.width / 2) - (tipRect.width / 2);
+        let placement = 'top';
+
+        if (top < 8) {
+            top = rect.bottom + 7;
+            placement = 'bottom';
+        }
+
+        const minLeft = 8;
+        const maxLeft = window.innerWidth - tipRect.width - 8;
+        left = Math.max(minLeft, Math.min(left, maxLeft));
+
+        const arrowOffset = (rect.left + (rect.width / 2)) - left;
+        tip.style.setProperty('--arrow-left', `${arrowOffset}px`);
+
+        tip.style.top = `${Math.round(top)}px`;
+        tip.style.left = `${Math.round(left)}px`;
+        tip.className = `active ${placement === 'top' ? 'arrow-bottom' : 'arrow-top'}`;
+    }
+
+    function hideTooltip() {
+        if (!tooltipEl) return;
+        tooltipEl.classList.remove('active');
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+            if (tooltipEl && !tooltipEl.classList.contains('active')) {
+                tooltipEl.style.display = 'none';
+            }
+        }, 120);
+        currentTarget = null;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+        let el = e.target;
+        while (el && el !== document.body && el !== document.documentElement) {
+            if (el.hasAttribute('title') || el.hasAttribute('alt')) {
+                sanitizeElement(el);
+            }
+            if (el.hasAttribute('data-tooltip')) {
+                currentTarget = el;
+                clearTimeout(hideTimer);
+                showTooltipFor(el);
+                return;
+            }
+            el = el.parentElement;
+        }
+    }, true);
+
+    document.addEventListener('mouseout', (e) => {
+        if (!currentTarget) return;
+        if (e.relatedTarget && currentTarget.contains(e.relatedTarget)) return;
+        hideTooltip();
+    }, true);
+
+    document.addEventListener('click', () => {
+        hideTooltip();
+    }, true);
+
+    window.addEventListener('scroll', () => {
+        hideTooltip();
+    }, true);
+
+    const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            if (m.type === 'attributes' && m.attributeName === 'title') {
+                sanitizeElement(m.target);
+            } else if (m.type === 'childList') {
+                m.addedNodes.forEach(node => {
+                    if (node instanceof Element) {
+                        if (node.hasAttribute('title') || node.hasAttribute('alt')) sanitizeElement(node);
+                        if (node.querySelectorAll) {
+                            node.querySelectorAll('[title], [alt]').forEach(sanitizeElement);
+                        }
+                    }
+                });
+            }
+        }
+    });
+
+    function startObserving() {
+        observer.observe(document.documentElement, {
+            subtree: true,
+            attributes: true,
+            childList: true,
+            attributeFilter: ['title']
+        });
+        document.querySelectorAll('[title], [alt]').forEach(sanitizeElement);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startObserving);
+    } else {
+        startObserving();
+    }
+})();

@@ -1,0 +1,19 @@
+# Sesi & temporary files
+backend/storage/db_kuis.json
+backend/storage/sessions/*
+!backend/storage/sessions/.gitkeep
+backend/storage/backups/*
+!backend/storage/backups/.gitkeep
+backend/storage/*.lock
+backend/storage/*.bak
+backend/storage/*.tmp
+sessions/*
+!sessions/.gitkeep
+backups/*
+!backups/.gitkeep
+*.log
+*.tmp
+~$*
+.DS_Store
+Thumbs.db
+tes_gemini.js
