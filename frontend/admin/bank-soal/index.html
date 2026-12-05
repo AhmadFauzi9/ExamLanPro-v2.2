@@ -621,7 +621,10 @@
                                         ${q.class ? 'Kelas ' + escapeHtml(q.class) : 'Semua Kelas'}
                                     </span>
                                 </div>
-                                ${statusBadge}
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    ${statusBadge}
+                                    <button type="button" data-quiz-id="${escapeHtml(q.id)}" data-current-status="${isDraft ? 'DRAFT' : 'ACTIVE'}" onclick="toggleQuizStatus(this)" class="px-2 py-1 rounded-lg border text-[10px] font-bold transition ${isDraft ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}" title="${isDraft ? 'Aktifkan paket kuis' : 'Jadikan paket kuis draf'}">${isDraft ? 'Aktifkan' : 'Jadikan Draf'}</button>
+                                </div>
                             </div>
 
                             <div>
@@ -810,6 +813,32 @@
                 generateQuizToken();
             }
             toggleModal('quiz-modal', true);
+        }
+
+        async function toggleQuizStatus(button) {
+            if (!button || button.disabled) return;
+            const current = button.dataset.currentStatus;
+            const next = current === 'DRAFT' ? 'ACTIVE' : 'DRAFT';
+            button.disabled = true;
+            try {
+                const res = await fetch(`${API_URL}?action=set_quiz_status`, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ quiz_id: button.dataset.quizId, status: next, expected_status: current })
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') {
+                    appAlert(data.message || 'Gagal mengubah status paket.', 'Gagal');
+                    if (res.status === 409) await loadQuizzesData();
+                    return;
+                }
+                await loadQuizzesData();
+                appToast(data.message || 'Status paket berhasil diubah.');
+            } catch (err) {
+                appAlert('Gagal mengubah status paket. Periksa koneksi server.', 'Gagal');
+            } finally {
+                button.disabled = false;
+            }
         }
 
         // Save Questions to API

@@ -241,6 +241,11 @@
                             <i class="fa-solid fa-print text-xs"></i>
                         </button>
 
+                        <!-- Izinkan Ujian Ulang Terpilih -->
+                        <button type="button" id="btn-retake-selected-res" onclick="allowSelectedRetakes()" disabled class="btn-icon bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed transition" data-tooltip="Izinkan Ujian Ulang Terpilih" aria-label="Izinkan Ujian Ulang Terpilih">
+                            <i class="fa-solid fa-rotate-left text-xs"></i>
+                        </button>
+
                         <!-- Hapus Terpilih -->
                         <button type="button" id="btn-delete-selected-res" onclick="deleteSelectedResults()" disabled class="btn-icon bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed transition" data-tooltip="Hapus Hasil Ujian Terpilih">
                             <i class="fa-solid fa-trash-can text-xs"></i>
@@ -339,7 +344,7 @@
                 </div>
                 <div class="pt-2 flex justify-end gap-2 border-t">
                     <button type="button" onclick="toggleModal('retake-modal', false)" class="btn-compact border border-slate-300 text-slate-600 hover:bg-slate-50">Batal</button>
-                    <button type="submit" class="btn-compact bg-amber-600 hover:bg-amber-700 text-white font-bold">Simpan Izin</button>
+                    <button type="submit" id="retake-submit-btn" class="btn-compact bg-amber-600 hover:bg-amber-700 text-white font-bold">Simpan Izin</button>
                 </div>
             </form>
         </div>
@@ -419,6 +424,7 @@
         let currentPage = 1;
         let perPage = 20;
         let selectedKeys = new Set();
+        let bulkRetakeTargets = null;
         let reviewStates = {};
         let currentDetailItem = null;
 
@@ -1478,6 +1484,7 @@
         function updateSelectionBar() {
             const count = selectedKeys.size;
             const btnDelete = document.getElementById('btn-delete-selected-res');
+            const btnRetake = document.getElementById('btn-retake-selected-res');
             const selectAllCb = document.getElementById('select-all-results');
 
             if (btnDelete) {
@@ -1490,6 +1497,14 @@
                     btnDelete.className = 'btn-icon bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed transition';
                     btnDelete.setAttribute('data-tooltip', 'Hapus Hasil Ujian Terpilih');
                 }
+            }
+
+            if (btnRetake) {
+                btnRetake.disabled = count === 0;
+                btnRetake.className = count > 0
+                    ? 'btn-icon bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition'
+                    : 'btn-icon bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed transition';
+                btnRetake.setAttribute('data-tooltip', count > 0 ? `Izinkan Ujian Ulang untuk ${count} Hasil Terpilih` : 'Izinkan Ujian Ulang Terpilih');
             }
 
             if (selectAllCb && count === 0) {
@@ -2348,6 +2363,7 @@
         // Retake Modal
         function allowRetake(nis, quizCode) {
             if (!nis || nis === '-') { appAlert('Data NIS tidak valid.'); return; }
+            bulkRetakeTargets = null;
             const r = allResults.find(x => x.nis === nis && x.code === quizCode);
             document.getElementById('retake-nis').value = nis;
             document.getElementById('retake-quiz').value = quizCode;
@@ -2355,6 +2371,31 @@
             document.getElementById('retake-attempts').value = 1;
             document.getElementById('retake-until').value = '';
             document.getElementById('retake-student-info').textContent = `${r?.name || 'Siswa'} • NIS ${nis} • ${r?.title || quizCode}`;
+            toggleModal('retake-modal', true);
+        }
+
+        function allowSelectedRetakes() {
+            if (!selectedKeys.size) return;
+            const targets = new Map();
+            for (const key of selectedKeys) {
+                const result = allResults.find(item => !item.is_in_progress && !item.is_not_taken && getResultKey(item) === key);
+                if (!result) {
+                    appAlert('Ada hasil terpilih yang sudah tidak tersedia. Muat ulang data lalu pilih kembali.', 'Izin Ujian Ulang');
+                    return;
+                }
+                const nis = String(result.nis || '').trim();
+                const quizId = String(result.code || result.quiz_id || '').trim();
+                if (!nis || !quizId) {
+                    appAlert('Ada hasil terpilih tanpa NIS atau paket ujian. Periksa data sebelum melanjutkan.', 'Izin Ujian Ulang');
+                    return;
+                }
+                targets.set(JSON.stringify([nis, quizId]), { nis, quiz_id: quizId });
+            }
+            bulkRetakeTargets = Array.from(targets.values());
+            document.getElementById('retake-reason').value = '';
+            document.getElementById('retake-attempts').value = 1;
+            document.getElementById('retake-until').value = '';
+            document.getElementById('retake-student-info').textContent = `${selectedKeys.size} hasil dipilih • ${bulkRetakeTargets.length} pasangan siswa dan paket akan diberikan izin yang sama.`;
             toggleModal('retake-modal', true);
         }
 
@@ -2367,8 +2408,13 @@
                 attempts: Number(document.getElementById('retake-attempts').value),
                 valid_until: document.getElementById('retake-until').value
             };
+            const isBulk = Array.isArray(bulkRetakeTargets);
+            if (isBulk) payload.items = bulkRetakeTargets;
+            const submitButton = document.getElementById('retake-submit-btn');
+            if (submitButton.disabled) return;
+            submitButton.disabled = true;
             try {
-                const res = await fetch(`${API_URL}?action=allow_retake`, {
+                const res = await fetch(`${API_URL}?action=${isBulk ? 'allow_retake_bulk' : 'allow_retake'}`, {
                     method: 'POST', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
@@ -2379,10 +2425,17 @@
                     return;
                 }
                 toggleModal('retake-modal', false);
+                if (isBulk) {
+                    selectedKeys.clear();
+                    bulkRetakeTargets = null;
+                    updateSelectionBar();
+                }
                 appAlert(d.message, 'Izin Ujian Ulang');
                 await loadResultsData();
             } catch (e) {
                 appAlert('Gagal memberikan izin ujian ulang.');
+            } finally {
+                submitButton.disabled = false;
             }
         }
 

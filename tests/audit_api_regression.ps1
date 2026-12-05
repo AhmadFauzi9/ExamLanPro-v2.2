@@ -15,9 +15,9 @@ $key = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($token)) | ForEach
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $quiz = @{ id='test'; title='Test'; status='ACTIVE'; duration=30; questions=@(@{type='mc'; question='Test'; options=@('a','b'); answer=0}, @{type='mc'; question='Test 2'; options=@('a','b'); answer=0}) }
 $attempt = @{ token=$token; token_hash=$key; nis='123456'; name='Test'; class='7A'; quiz_id='test'; question_order=@(0,1); option_order=@{ '0'=@(0,1); '1'=@(0,1) }; answers=@{ '0'=0 }; started_at=$now; ends_at=$now+1800; updated_at=$now }
-$db = @{ questions=@($quiz); students=@(@{nis='123456';name='Test';class='7A';password='TEST12'}); results=@(); active_attempts=@{}; student_sessions=@{}; settings=@{require_student_password=$true}; teacher_password_changed=$true; audit_logs=@(); trash=@{results=@();students=@();quizzes=@()} }
+$db = @{ questions=@($quiz,@{id='empty';title='Kosong';duration=30;status='DRAFT';questions=@()}); students=@(@{nis='123456';name='Test';class='7A';password='TEST12'}); results=@(); active_attempts=@{}; student_sessions=@{}; settings=@{require_student_password=$true}; teacher_password_changed=$true; audit_logs=@(); trash=@{results=@();students=@();quizzes=@()} }
 $db.teacher_password_hash = '$2y$12$Id0m0N5GLQeEaxfBCE9HW.vUv.C3bJR/BrJ6MPJKGmPTbGFX2ZC1m'
-$db.results = @(@{id='review-test'; nis='654321'; code='test'; review_token='review-token'; breakdowns=@(@{question='test'})})
+$db.results = @(@{id='review-test'; nis='654321'; code='test'; review_token='review-token'; breakdowns=@(@{question='test'})}, @{id='review-test-2'; nis='765432'; code='test'; review_token='review-token-2'; breakdowns=@()})
 $db.active_attempts[$key] = $attempt
 $db.student_sessions['123456'] = @{nis='123456'; name='Test'; class='7A'; ip='127.0.0.1'; status='WORKING'; attempt_token_hash=$key; last_seen=$now}
 [System.IO.File]::WriteAllText($dbPath, ($db | ConvertTo-Json -Depth 50), (New-Object System.Text.UTF8Encoding($false)))
@@ -33,6 +33,33 @@ try {
     if (!$ready) { throw 'Server pengujian gagal dimulai.' }
     $login = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=teacher_login" -Method Post -ContentType 'application/json' -Body '{"password":"admin123"}' -SessionVariable teacherSession -UseBasicParsing
     if (($login.Content | ConvertFrom-Json).status -ne 'success') { throw 'Login guru uji gagal.' }
+    foreach ($change in @(@{quiz_id='test';status='DRAFT';expected_status='ACTIVE'}, @{quiz_id='test';status='ACTIVE';expected_status='DRAFT'})) {
+        $changed = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=set_quiz_status" -Method Post -ContentType 'application/json' -Body ($change | ConvertTo-Json -Compress) -WebSession $teacherSession -UseBasicParsing
+        if (($changed.Content | ConvertFrom-Json).quiz_status -ne $change.status) { throw 'Perubahan status paket gagal.' }
+    }
+    try {
+        $invalid = @{quiz_id='empty';status='ACTIVE';expected_status='DRAFT'} | ConvertTo-Json -Compress
+        Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=set_quiz_status" -Method Post -ContentType 'application/json' -Body $invalid -WebSession $teacherSession -UseBasicParsing | Out-Null
+        throw 'Paket tanpa soal seharusnya tidak dapat diaktifkan.'
+    } catch { if (!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 400) { throw } }
+    $saved = Get-Content -Raw -LiteralPath $dbPath | ConvertFrom-Json
+    if (($saved.questions | Where-Object id -eq 'empty').status -ne 'DRAFT' -or @($saved.questions | Where-Object id -eq 'test')[0].questions.Count -ne 2) { throw 'Perubahan status mengubah data paket lain.' }
+    Write-Output 'Lulus: ubah status paket aktif/draf dan validasi paket kosong.'
+    $bulk = @{items=@(@{nis='654321';quiz_id='test'},@{nis='765432';quiz_id='test'},@{nis='654321';quiz_id='test'});attempts=2;reason='uji'} | ConvertTo-Json -Depth 10 -Compress
+    $bulkResult = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=allow_retake_bulk" -Method Post -ContentType 'application/json' -Body $bulk -WebSession $teacherSession -UseBasicParsing
+    if (($bulkResult.Content | ConvertFrom-Json).count -ne 2) { throw 'Izin terpilih tidak menghindari duplikasi siswa dan paket.' }
+    $saved = Get-Content -Raw -LiteralPath $dbPath | ConvertFrom-Json
+    if ($saved.retake_permissions.'654321_test'.remaining -ne 2 -or $saved.retake_permissions.'765432_test'.remaining -ne 2) { throw 'Izin ujian ulang terpilih gagal disimpan.' }
+    try {
+        $invalidBulk = @{items=@(@{nis='654321';quiz_id='test'},@{nis='000000';quiz_id='test'});attempts=4} | ConvertTo-Json -Depth 10 -Compress
+        Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=allow_retake_bulk" -Method Post -ContentType 'application/json' -Body $invalidBulk -WebSession $teacherSession -UseBasicParsing | Out-Null
+        throw 'Hasil terpilih yang tidak tersedia seharusnya ditolak.'
+    } catch {
+        if (!$_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 409) { throw }
+    }
+    $saved = Get-Content -Raw -LiteralPath $dbPath | ConvertFrom-Json
+    if ($saved.retake_permissions.'654321_test'.remaining -ne 2) { throw 'Izin berubah meskipun pengajuan massal ditolak.' }
+    Write-Output 'Lulus: izin ujian ulang terpilih, deduplikasi, dan penolakan atomik.'
     $health = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=system_status" -WebSession $teacherSession -UseBasicParsing
     $healthData = $health.Content | ConvertFrom-Json
     if ($healthData.status -ne 'success' -or @($healthData.checks).Count -ne 6 -or !($healthData.checks | Where-Object { $_.name -eq 'Database' -and $_.ok })) { throw 'Pemeriksaan status server tidak valid.' }

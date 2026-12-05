@@ -63,8 +63,10 @@ class Router {
         // Quiz Management
         'get_data'                    => [QuizManagementController::class, 'getData'],
         'save_questions'              => [QuizManagementController::class, 'saveQuestions'],
+        'set_quiz_status'             => [QuizManagementController::class, 'setQuizStatus'],
         'import_questions_file'       => [QuizManagementController::class, 'importQuestionsFile'],
         'allow_retake'                => [QuizManagementController::class, 'allowRetake'],
+        'allow_retake_bulk'           => [QuizManagementController::class, 'allowRetakeBulk'],
 
         // Student Management
         'get_students'                => [StudentManagementController::class, 'getStudents'],

@@ -4,7 +4,7 @@
 
 export const CONFIG = {
     APP_NAME: 'ExamLAN Pro',
-    APP_VERSION: 'v2.0 Modular Live Sync',
+    APP_VERSION: 'v2.2 Modular Live Sync',
     SYNC_INTERVAL_SEC: 8,
     AUTOSAVE_DEBOUNCE_MS: 500,
     REVIEW_POLL_INTERVAL_MS: 3000,

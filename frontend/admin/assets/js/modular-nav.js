@@ -79,7 +79,7 @@
     function createNavbarHTML(options = {}) {
         const mode = options.mode || 'admin';
         const adminBase = getAdminBase();
-        const version = options.version || 'v2.0';
+        const version = options.version || 'v2.2';
         const subtitle = options.subtitle || (mode === 'admin' 
             ? 'Server Evaluasi Lab Komputer' 
             : 'Sistem Evaluasi Lab Komputer Terintegrasi');

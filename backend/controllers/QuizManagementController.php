@@ -17,6 +17,36 @@ class QuizManagementController {
         Response::json(Database::load());
     }
 
+    public static function setQuizStatus() {
+        AuthMiddleware::teacherOnly();
+        $input = Utils::getJsonInput();
+        $quizId = trim((string)($input['quiz_id'] ?? ''));
+        $status = (string)($input['status'] ?? '');
+        $expected = (string)($input['expected_status'] ?? '');
+        if ($quizId === '' || !in_array($status, ['ACTIVE', 'DRAFT'], true) || !in_array($expected, ['ACTIVE', 'DRAFT'], true)) {
+            Response::error('Paket atau status kuis tidak valid.', 400);
+        }
+
+        Database::modify(function(array &$db) use ($quizId, $status, $expected) {
+            foreach ($db['questions'] as &$quiz) {
+                if ((string)($quiz['id'] ?? '') !== $quizId) continue;
+                if (($quiz['status'] ?? 'ACTIVE') !== $expected) {
+                    Response::conflict('Status paket sudah berubah. Muat ulang data lalu coba lagi.');
+                }
+                if ($status === 'ACTIVE' && ($errors = ScoringEngine::quizValidationErrors($quiz))) {
+                    Response::error('Kuis tidak dapat diaktifkan: ' . implode('; ', $errors), 400);
+                }
+                $quiz['status'] = $status;
+                AuditService::log($db, $status === 'ACTIVE' ? 'Aktifkan paket kuis' : 'Jadikan paket kuis draf', $quizId);
+                unset($quiz);
+                return;
+            }
+            unset($quiz);
+            Response::notFound('Paket kuis tidak ditemukan.');
+        });
+        Response::success(['quiz_id' => $quizId, 'quiz_status' => $status], $status === 'ACTIVE' ? 'Paket kuis berhasil diaktifkan.' : 'Paket kuis berhasil dijadikan draf.');
+    }
+
     public static function saveQuestions() {
         AuthMiddleware::teacherOnly();
         $input = Utils::getJsonInput();
@@ -228,6 +258,53 @@ class QuizManagementController {
             'quiz' => $targetQuiz,
             'all_questions' => $db['questions']
         ]);
+    }
+
+    public static function allowRetakeBulk() {
+        AuthMiddleware::teacherOnly();
+        $input = Utils::getJsonInput();
+        $items = $input['items'] ?? null;
+        if (!is_array($items) || !$items) {
+            Response::error('Pilih hasil ujian yang akan diberikan izin.', 400);
+        }
+
+        $targets = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) Response::error('Data hasil terpilih tidak valid.', 400);
+            $nis = trim((string)($item['nis'] ?? ''));
+            $quizId = trim((string)($item['quiz_id'] ?? ''));
+            if ($nis === '' || $quizId === '') Response::error('NIS atau paket pada hasil terpilih tidak valid.', 400);
+            $targets[$nis . '_' . $quizId] = [$nis, $quizId];
+        }
+
+        $attempts = max(1, min(10, (int)($input['attempts'] ?? 1)));
+        $until = trim((string)($input['valid_until'] ?? ''));
+        if ($until !== '' && strtotime($until) === false) Response::error('Tanggal berlaku tidak valid.', 400);
+        $reason = trim((string)($input['reason'] ?? ''));
+
+        Database::modify(function(array &$db) use ($targets, $attempts, $until, $reason) {
+            foreach ($targets as [$nis, $quizId]) {
+                $found = false;
+                foreach ($db['results'] as $result) {
+                    if ((string)($result['nis'] ?? '') === $nis && (string)($result['code'] ?? $result['quiz_id'] ?? '') === $quizId) {
+                        $found = true;
+                        break;
+                    }
+                }
+                if (!$found) Response::error('Ada hasil terpilih yang sudah tidak tersedia. Muat ulang data lalu pilih kembali.', 409);
+            }
+            foreach ($targets as $key => [$nis, $quizId]) {
+                $db['retake_permissions'][$key] = [
+                    'remaining' => $attempts,
+                    'reason' => $reason,
+                    'expires_at' => $until ?: null,
+                    'granted_by' => 'guru',
+                    'granted_at' => date('c')
+                ];
+                AuditService::log($db, 'Izin ujian ulang', $nis . ' / ' . $quizId, 'Kesempatan: ' . $attempts);
+            }
+        });
+        Response::success(['count' => count($targets)], 'Izin ujian ulang berhasil diberikan untuk ' . count($targets) . ' siswa dan paket.');
     }
 
     public static function allowRetake() {
