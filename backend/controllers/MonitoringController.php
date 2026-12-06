@@ -99,7 +99,7 @@ class MonitoringController {
             usort($list, fn($x, $y) => $x['started_at'] <=> $y['started_at']);
             foreach ($list as $idx => $item) {
                 $attemptNumberMap[$item['key']] = [
-                    'number' => $idx + 1,
+                    'number' => max(1, (int)($db['active_attempts'][$item['key']]['attempt_number'] ?? ($idx + 1))),
                     'total' => count($list),
                     'is_retake' => ($idx > 0)
                 ];
@@ -609,6 +609,11 @@ class MonitoringController {
             'name' => (string)$matchedAttempt['name'],
             'class' => (string)$matchedAttempt['class'],
             'code' => $quizId,
+            'attempt_id' => $matchedKey,
+            'attempt_number' => max(1, (int)($matchedAttempt['attempt_number'] ?? 1)),
+            'started_at' => (int)($matchedAttempt['started_at'] ?? 0),
+            'ends_at' => (int)($matchedAttempt['ends_at'] ?? 0),
+            'time_over' => time() >= (int)($matchedAttempt['ends_at'] ?? 0),
             'title' => (string)($quiz['title'] ?? ''),
             'score' => $score,
             'correct' => $correct,

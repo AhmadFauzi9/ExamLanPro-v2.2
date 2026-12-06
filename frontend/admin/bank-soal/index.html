@@ -854,7 +854,7 @@
                 let data;
                 try { data = JSON.parse(text); } catch (e) { throw new Error(`Respons API bukan JSON. ${text.slice(0, 160)}`); }
                 if (!res.ok || data.status !== 'success') {
-                    appAlert(data.message || 'Gagal menyimpan soal ke server.', 'Gagal');
+                    appAlert(data.message || 'Gagal menyimpan soal ke server.', res.status === 409 ? 'Judul Paket Harus Berbeda' : 'Gagal');
                     return false;
                 }
                 await loadQuizzesData();
@@ -883,6 +883,14 @@
             const status = document.getElementById('quiz-status-input').value;
             const pin = document.getElementById('quiz-pin-input').value.trim().toUpperCase();
             const pinAutoRefresh = document.getElementById('quiz-pin-auto-refresh-input') ? document.getElementById('quiz-pin-auto-refresh-input').checked : true;
+
+            const titleKey = title.replace(/\s+/g, ' ').toLocaleLowerCase();
+            const duplicateTitle = allQuizzes.find(q => String(q.id) !== String(editId) && String(q.title || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase() === titleKey);
+            if (duplicateTitle) {
+                appAlert(`Judul "${title}" sudah digunakan oleh paket lain. Gunakan judul yang berbeda agar satu judul hanya dimiliki satu paket.`, 'Judul Paket Harus Berbeda');
+                document.getElementById('quiz-title-input').focus();
+                return;
+            }
 
             let targetQuizId = editId;
             let updatedQuestions = [...allQuizzes];

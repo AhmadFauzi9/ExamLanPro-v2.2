@@ -54,6 +54,20 @@ class QuizManagementController {
             Response::error('Data soal tidak valid.', 400);
         }
 
+        $seenTitles = [];
+        foreach ($input as $quiz) {
+            $title = trim((string)($quiz['title'] ?? ''));
+            $title = preg_replace('/\s+/u', ' ', $title) ?? $title;
+            $titleKey = function_exists('mb_strtolower') ? mb_strtolower($title, 'UTF-8') : strtolower($title);
+            if ($titleKey === '') {
+                Response::error('Judul paket kuis wajib diisi.', 400);
+            }
+            if (isset($seenTitles[$titleKey])) {
+                Response::conflict('Judul paket kuis "' . $title . '" sudah digunakan. Gunakan judul yang berbeda agar setiap paket memiliki judul unik.');
+            }
+            $seenTitles[$titleKey] = true;
+        }
+
         $uploadsDir = EXAMLAN_ROOT . '/uploads/soal';
 
         foreach ($input as &$quiz) {

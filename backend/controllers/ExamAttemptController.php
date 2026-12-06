@@ -122,6 +122,17 @@ class ExamAttemptController {
             }
         }
 
+        $relatedAttemptCount = 0;
+        foreach (($db['active_attempts'] ?? []) as $existingAttempt) {
+            if ((string)($existingAttempt['nis'] ?? '') === $nis && (string)($existingAttempt['quiz_id'] ?? '') === $quizId) {
+                $relatedAttemptCount++;
+            }
+        }
+        $relatedResultCount = count(array_filter($db['results'] ?? [], function($result) use ($nis, $quizId) {
+            return (string)($result['nis'] ?? '') === $nis && (string)($result['code'] ?? '') === $quizId;
+        }));
+        $attemptNumber = max($relatedAttemptCount, $relatedResultCount) + 1;
+
         $attempt = [
             'token' => $token,
             'token_hash' => Utils::attemptKey($token),
@@ -130,6 +141,7 @@ class ExamAttemptController {
             'nis' => $nis,
             'name' => $name,
             'class' => $class,
+            'attempt_number' => $attemptNumber,
             'question_order' => $order,
             'option_order' => $optionOrder,
             'answers' => [],
@@ -427,6 +439,11 @@ class ExamAttemptController {
                 'name' => (string)$attempt['name'],
                 'class' => (string)$attempt['class'],
                 'code' => $quizId,
+                'attempt_id' => $attemptKey,
+                'attempt_number' => (int)($attempt['attempt_number'] ?? 1),
+                'started_at' => (int)($attempt['started_at'] ?? 0),
+                'ends_at' => (int)($attempt['ends_at'] ?? 0),
+                'time_over' => time() >= (int)($attempt['ends_at'] ?? 0),
                 'title' => (string)($quiz['title'] ?? ''),
                 'score' => $score,
                 'correct' => $correct,

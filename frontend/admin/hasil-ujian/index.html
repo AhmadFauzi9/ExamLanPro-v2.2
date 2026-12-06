@@ -468,16 +468,51 @@
             return true;
         }
 
+        function prepareAttemptMetadata(sourceDb) {
+            const groups = new Map();
+            const entries = Object.entries(sourceDb.active_attempts || {});
+            entries.forEach(([key, att]) => {
+                if (!att) return;
+                const groupKey = `${String(att.nis || '').trim()}_${String(att.quiz_id || '').trim()}`;
+                if (!groups.has(groupKey)) groups.set(groupKey, []);
+                groups.get(groupKey).push({ key, att });
+            });
+
+            const latestAttemptByStudentQuiz = new Map();
+            const attemptNumberByResultToken = new Map();
+            groups.forEach((attempts, groupKey) => {
+                attempts.sort((a, b) => Number(a.att.started_at || 0) - Number(b.att.started_at || 0));
+                attempts.forEach((entry, index) => {
+                    const number = Math.max(1, Number(entry.att.attempt_number) || index + 1);
+                    entry.att.attempt_number = number;
+                    if (entry.att.result_token) attemptNumberByResultToken.set(String(entry.att.result_token), number);
+                });
+                const latest = attempts[attempts.length - 1];
+                if (latest) latestAttemptByStudentQuiz.set(groupKey, latest.key);
+            });
+
+            (sourceDb.results || []).forEach(result => {
+                if (!result || Number(result.attempt_number) > 0) return;
+                const number = attemptNumberByResultToken.get(String(result.review_token || ''));
+                if (number) result.attempt_number = number;
+            });
+
+            return { entries, latestAttemptByStudentQuiz };
+        }
+
         // Load Data dari API
         async function loadResultsData(silent = false) {
             await fetchDataFromAPI();
             allResults = [...(dbData.results || [])];
             
             // Sertakan juga siswa yang sedang aktif mengerjakan soal di lab sebagai "Hasil Sementara" (termasuk yang sedang ujian ulang / remedial)
-            const activeAttempts = dbData.active_attempts ? Object.values(dbData.active_attempts) : [];
+            const attemptMetadata = prepareAttemptMetadata(dbData);
+            const activeAttempts = attemptMetadata.entries;
 
-            activeAttempts.forEach(att => {
+            activeAttempts.forEach(([attemptKey, att]) => {
                 if (!att || att.finished) return;
+                const groupKey = `${String(att.nis || '').trim()}_${String(att.quiz_id || '').trim()}`;
+                if (attemptMetadata.latestAttemptByStudentQuiz.get(groupKey) !== attemptKey) return;
 
                 const quiz = (dbData.questions || []).find(q => q.id === att.quiz_id);
                 const qOrder = att.question_order || [];
@@ -560,6 +595,8 @@
                     name: att.name || att.nis,
                     class: att.class || '-',
                     code: att.quiz_id,
+                    attempt_id: attemptKey,
+                    attempt_number: Number(att.attempt_number) || 1,
                     title: quiz?.title || att.quiz_id,
                     score: tempScore,
                     correct: correctCount,
@@ -1219,6 +1256,13 @@
             return studentExamCounts;
         }
 
+        function getResultAttemptNumber(item, recordsForStudent) {
+            const explicitNumber = Number(item?.attempt_number);
+            if (explicitNumber > 0) return explicitNumber;
+            const recordIndex = (recordsForStudent || []).indexOf(item);
+            return recordIndex >= 0 ? recordsForStudent.length - recordIndex : 1;
+        }
+
         // Render Table with Pagination & Nomor Urut
         function renderResultsTable() {
             const tbody = document.getElementById('teacher-results-tbody');
@@ -1294,13 +1338,7 @@
 
                     const studentKey = (s.nis || '') + '_' + (s.code || s.quiz_id || '');
                     const recordsForStudent = studentExamCounts[studentKey] || [];
-                    let attemptNum = 1;
-                    if (recordsForStudent.length > 1) {
-                        const recIdx = recordsForStudent.indexOf(s);
-                        attemptNum = recordsForStudent.length - (recIdx >= 0 ? recIdx : 0);
-                    } else if (s.attempt_number) {
-                        attemptNum = Number(s.attempt_number) || 1;
-                    }
+                    const attemptNum = getResultAttemptNumber(s, recordsForStudent);
 
                     let attemptBadge = '';
                     if (attemptNum > 1 || (recordsForStudent.length > 1 && isInProgress)) {
@@ -1753,13 +1791,7 @@
                         const score = Number(best.score ?? 0);
                         const studentKey = sNis + '_' + (best.code || best.quiz_id || '');
                         const recordsForStudent = studentExamCounts[studentKey] || [];
-                        let attemptNum = 1;
-                        if (recordsForStudent.length > 1) {
-                            const recIdx = recordsForStudent.indexOf(best);
-                            attemptNum = recordsForStudent.length - (recIdx >= 0 ? recIdx : 0);
-                        } else if (best.attempt_number) {
-                            attemptNum = Number(best.attempt_number) || 1;
-                        }
+                        const attemptNum = getResultAttemptNumber(best, recordsForStudent);
                         const tipeUjian = (attemptNum > 1 || (recordsForStudent.length > 1 && best.is_in_progress)) ? `Remedial (${attemptNum})` : 'Pertama';
                         const isPassed = score >= activeKkm;
                         const kkmStatus = best.is_in_progress ? 'SEMENTARA' : (isPassed ? 'TUNTAS' : 'REMEDIAL');
@@ -1807,13 +1839,7 @@
                     const sNis = String(s.nis || '').trim();
                     const studentKey = sNis + '_' + (s.code || s.quiz_id || '');
                     const recordsForStudent = studentExamCounts[studentKey] || [];
-                    let attemptNum = 1;
-                    if (recordsForStudent.length > 1) {
-                        const recIdx = recordsForStudent.indexOf(s);
-                        attemptNum = recordsForStudent.length - (recIdx >= 0 ? recIdx : 0);
-                    } else if (s.attempt_number) {
-                        attemptNum = Number(s.attempt_number) || 1;
-                    }
+                    const attemptNum = getResultAttemptNumber(s, recordsForStudent);
 
                     if (s.is_not_taken) {
                         return [
@@ -1983,13 +2009,7 @@
                 const isPassed = score >= itemKkm;
                 const studentKey = (s.nis || '') + '_' + (s.code || s.quiz_id || '');
                 const recordsForStudent = studentExamCounts[studentKey] || [];
-                let attemptNum = 1;
-                if (recordsForStudent.length > 1) {
-                    const recIdx = recordsForStudent.indexOf(s);
-                    attemptNum = recordsForStudent.length - (recIdx >= 0 ? recIdx : 0);
-                } else if (s.attempt_number) {
-                    attemptNum = Number(s.attempt_number) || 1;
-                }
+                const attemptNum = getResultAttemptNumber(s, recordsForStudent);
                 const tipeUjian = (attemptNum > 1 || (recordsForStudent.length > 1 && s.is_in_progress)) ? `Remedial (${attemptNum})` : 'Pertama';
 
                 return `

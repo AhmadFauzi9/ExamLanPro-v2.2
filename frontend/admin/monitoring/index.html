@@ -613,21 +613,6 @@
                         });
                     }
                 });
-                if (Array.isArray(rawMonitoring)) {
-                    rawMonitoring.forEach(m => {
-                        if (m && m.quiz_id) {
-                            const qid = String(m.quiz_id).trim();
-                            if (!quizMap.has(qid)) {
-                                quizMap.set(qid, {
-                                    title: String(m.quiz_title || qid).trim(),
-                                    status: 'UNKNOWN',
-                                    quiz: null
-                                });
-                            }
-                        }
-                    });
-                }
-
                 const signature = [...quizMap.entries()].map(e => e[0] + ':' + e[1].title + ':' + e[1].status).join('||');
                 if (signature !== lastQuizzesSignature || quizSelect.options.length <= 1) {
                     lastQuizzesSignature = signature;
@@ -795,7 +780,7 @@
 
             let relevantMonitoring = rawMonitoring;
             if (currentQuiz && currentQuiz !== 'ALL') {
-                relevantMonitoring = rawMonitoring.filter(m => String(m.quiz_id || '').trim() === String(currentQuiz).trim() || String(m.quiz_title || '').trim().toLowerCase() === String(currentQuiz).trim().toLowerCase());
+                relevantMonitoring = rawMonitoring.filter(m => String(m.quiz_id || '').trim() === String(currentQuiz).trim());
             }
 
             if (fClass !== 'ALL' || fSection !== 'ALL') {
@@ -870,10 +855,7 @@
                 }
                 if (!isStudentInClassFilter(m.class, fClass, fSection)) return false;
                 if (quizFilter !== 'ALL') {
-                    const mQuizId = String(m.quiz_id || '').trim();
-                    const mQuizTitle = String(m.quiz_title || '').trim().toLowerCase();
-                    const target = quizFilter.trim();
-                    if (mQuizId !== target && mQuizTitle !== target.toLowerCase()) return false;
+                    if (String(m.quiz_id || '').trim() !== quizFilter.trim()) return false;
                 }
                 if (search) {
                     const matchNis = (m.nis || '').toLowerCase().includes(search);
