@@ -10,6 +10,28 @@ require_once __DIR__ . '/../services/BackupService.php';
 
 class ResultManagementController {
 
+    public static function setResultArchive(): void {
+        AuthMiddleware::teacherOnly();
+        $input = Utils::getJsonInput();
+        $quizId = trim((string)($input['quiz_id'] ?? ''));
+        if ($quizId === '' || !isset($input['archived']) || !is_bool($input['archived'])) {
+            Response::error('Pilih satu paket ujian yang valid.', 400);
+        }
+        $archived = $input['archived'];
+        Database::modify(function(array &$db) use ($quizId, $archived) {
+            $found = false;
+            foreach ($db['questions'] as $quiz) {
+                if ((string)($quiz['id'] ?? '') === $quizId) { $found = true; break; }
+            }
+            if (!$found) Response::notFound('Paket ujian tidak ditemukan.');
+            if (!isset($db['archived_result_quizzes']) || !is_array($db['archived_result_quizzes'])) $db['archived_result_quizzes'] = [];
+            if ($archived) $db['archived_result_quizzes'][$quizId] = true;
+            else unset($db['archived_result_quizzes'][$quizId]);
+            AuditService::log($db, $archived ? 'Arsipkan hasil ujian' : 'Kembalikan hasil ujian dari arsip', $quizId);
+        });
+        Response::success([], $archived ? 'Hasil paket diarsipkan.' : 'Hasil paket dikembalikan.');
+    }
+
     /**
      * Memeriksa apakah suatu entri hasil cocok dengan kriteria target
      */

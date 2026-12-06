@@ -31,8 +31,22 @@ try {
     $ready = $false
     for ($i=0; $i -lt 30; $i++) { try { Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=get_public_settings" -UseBasicParsing | Out-Null; $ready=$true; break } catch { Start-Sleep -Milliseconds 100 } }
     if (!$ready) { throw 'Server pengujian gagal dimulai.' }
+    $identity = Invoke-TestApi 'lookup_student_identity' @{nis='123456'}
+    if ($identity.code -ne 200 -or $identity.data.student.name -ne 'Test' -or $identity.data.student.class -ne '7A' -or $identity.data.student.PSObject.Properties.Name.Count -ne 2) { throw 'Pencarian identitas tidak mengembalikan data yang tepat dan terbatas.' }
+    $missingIdentity = Invoke-TestApi 'lookup_student_identity' @{nis='999999'}
+    if ($missingIdentity.code -ne 404) { throw 'NIS tidak terdaftar tidak ditolak.' }
+    Write-Output 'Lulus: pencarian NIS hanya mengembalikan nama dan kelas.'
     $login = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=teacher_login" -Method Post -ContentType 'application/json' -Body '{"password":"admin123"}' -SessionVariable teacherSession -UseBasicParsing
     if (($login.Content | ConvertFrom-Json).status -ne 'success') { throw 'Login guru uji gagal.' }
+    foreach ($archived in @($true, $false)) {
+        $archiveBody = @{quiz_id='test'; archived=$archived} | ConvertTo-Json -Compress
+        $archiveRes = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=set_result_archive" -Method Post -ContentType 'application/json' -Body $archiveBody -WebSession $teacherSession -UseBasicParsing
+        if (($archiveRes.Content | ConvertFrom-Json).status -ne 'success') { throw 'Gagal mengubah status arsip.' }
+        $archiveDb = Get-Content -Raw -LiteralPath $dbPath | ConvertFrom-Json
+        $actual = [bool]$archiveDb.archived_result_quizzes.test
+        if ($actual -ne $archived -or @($archiveDb.results).Count -ne 2 -or @($archiveDb.questions | Where-Object id -eq 'test')[0].status -ne 'ACTIVE') { throw 'Arsip mengubah data hasil atau status paket.' }
+    }
+    Write-Output 'Lulus: arsip dan pemulihan tidak mengubah hasil atau status paket.'
     foreach ($change in @(@{quiz_id='test';status='DRAFT';expected_status='ACTIVE'}, @{quiz_id='test';status='ACTIVE';expected_status='DRAFT'})) {
         $changed = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api.php?action=set_quiz_status" -Method Post -ContentType 'application/json' -Body ($change | ConvertTo-Json -Compress) -WebSession $teacherSession -UseBasicParsing
         if (($changed.Content | ConvertFrom-Json).quiz_status -ne $change.status) { throw 'Perubahan status paket gagal.' }
@@ -94,6 +108,13 @@ try {
     if (!$mon.late_answer_sync) { throw 'Penanda sinkronisasi terlambat tidak muncul di data monitoring.' }
     Write-Output 'Lulus: jawaban tertunda dikirim dan dinilai setelah waktu habis tanpa perpanjangan.'
     Write-Output 'Lulus: logout dan resume, force submit, batas waktu, dan pengumpulan memakai jawaban server.'
+    for ($i=0; $i -lt 18; $i++) {
+        $lookup = Invoke-TestApi 'lookup_student_identity' @{nis='999999'}
+        if ($lookup.code -ne 404) { throw 'Batas pencarian identitas terlalu cepat diterapkan.' }
+    }
+    $lookup = Invoke-TestApi 'lookup_student_identity' @{nis='123456'}
+    if ($lookup.code -ne 429) { throw 'Batas pencarian identitas tidak diterapkan.' }
+    Write-Output 'Lulus: pencarian identitas dibatasi per alamat jaringan.'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures\failing_router.php') -Destination (Join-Path $testRoot 'backend\Router.php') -Force
     $res = Invoke-TestApi 'simulasi_gagal_simpan' @{}
     if ($res.code -ne 500 -or $res.data.status -ne 'error' -or $res.data.message -notmatch 'gagal disimpan') { throw 'API tidak mengembalikan pesan kegagalan penyimpanan.' }

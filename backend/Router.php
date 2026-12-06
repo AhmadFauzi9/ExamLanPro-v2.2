@@ -28,6 +28,7 @@ class Router {
 
         // Student Auth & Public
         'student_login'               => [StudentAuthController::class, 'login'],
+        'lookup_student_identity'     => [StudentAuthController::class, 'lookupIdentity'],
         'student_logout'              => [StudentAuthController::class, 'logout'],
         'get_student_data'            => [StudentAuthController::class, 'getStudentData'],
         'get_public_settings'         => [StudentAuthController::class, 'getPublicSettings'],
@@ -81,6 +82,7 @@ class Router {
         'delete_results'              => [ResultManagementController::class, 'deleteResults'],
         'clear_results'               => [ResultManagementController::class, 'clearResults'],
         'get_result_detail'           => [ResultManagementController::class, 'getResultDetail'],
+        'set_result_archive'          => [ResultManagementController::class, 'setResultArchive'],
 
         // Review
         'get_review'                  => [ReviewController::class, 'getReview'],

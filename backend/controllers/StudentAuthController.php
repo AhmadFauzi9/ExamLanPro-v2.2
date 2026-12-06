@@ -4,6 +4,42 @@
  */
 
 class StudentAuthController {
+    public static function lookupIdentity(): void {
+        $input = Utils::getJsonInput();
+        $nis = trim((string)($input['nis'] ?? ''));
+        if (!preg_match('/^\d{6}$/', $nis)) Response::error('NIS harus terdiri dari 6 angka.', 400);
+
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $path = EXAMLAN_STORAGE . '/lookup_' . hash('sha256', $ip) . '.lock';
+        $handle = @fopen($path, 'c+');
+        if (!$handle || !flock($handle, LOCK_EX)) {
+            if ($handle) fclose($handle);
+            Response::error('Pencarian identitas sementara tidak tersedia. Isi nama dan kelas secara manual.', 503);
+        }
+        $state = json_decode(stream_get_contents($handle), true);
+        $now = time();
+        if (!is_array($state) || $now - (int)($state['start'] ?? 0) >= 60) $state = ['start' => $now, 'count' => 0];
+        if ((int)$state['count'] >= 20) {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+            Response::tooManyRequests('Terlalu banyak pencarian. Tunggu sebentar atau isi identitas secara manual.');
+        }
+        $state['count']++;
+        rewind($handle);
+        $written = ftruncate($handle, 0) && fwrite($handle, json_encode($state)) !== false && fflush($handle);
+        flock($handle, LOCK_UN);
+        fclose($handle);
+        if (!$written) Response::error('Pencarian identitas sementara tidak tersedia. Isi nama dan kelas secara manual.', 503);
+
+        $db = Database::load();
+        foreach ($db['students'] as $student) {
+            if ((string)($student['nis'] ?? '') === $nis) {
+                Response::success(['student' => ['name' => (string)($student['name'] ?? ''), 'class' => (string)($student['class'] ?? '')]]);
+            }
+        }
+        Response::notFound('NIS tidak ditemukan. Periksa kembali atau hubungi guru.');
+    }
+
     public static function logout(): void {
         $input = Utils::getJsonInput();
         $nis = trim((string)($input['nis'] ?? ''));

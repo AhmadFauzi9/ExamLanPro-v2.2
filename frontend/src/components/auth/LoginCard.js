@@ -24,6 +24,9 @@ function escapeHtml(str) {
 }
 
 let lastAlertTime = 0;
+let identityLookupTimer = null;
+let identityLookupVersion = 0;
+let identityAutoFilled = false;
 export function showNotRegisteredAlert() {
     const now = Date.now();
     if (now - lastAlertTime < 1500) return;
@@ -34,36 +37,39 @@ export function showNotRegisteredAlert() {
 export function handleNisInput(input) {
     if (!input) return;
     input.value = input.value.replace(/[^0-9]/g, '').slice(0, 6);
-    return;
-    const nis = input.value.trim();
+    clearTimeout(identityLookupTimer);
+    const version = ++identityLookupVersion;
     const nameInput = document.getElementById('student-name');
     const classInput = document.getElementById('student-class');
     if (!nameInput || !classInput) return;
-
-    const students = StudentContext.registeredStudents || [];
-    const matched = students.find(s => String(s.nis).trim() === nis);
-
-    if (matched && nis !== '') {
-        nameInput.value = matched.name || '';
-        classInput.value = matched.class || '';
-        nameInput.readOnly = true;
-        classInput.readOnly = true;
-        nameInput.classList.add('bg-slate-100', 'cursor-not-allowed');
-        classInput.classList.add('bg-slate-100', 'cursor-not-allowed');
-        input.readOnly = false;
-        input.classList.remove('bg-slate-100', 'cursor-not-allowed');
-    } else {
-        if (nameInput.readOnly) {
-            nameInput.value = '';
-            classInput.value = '';
-            nameInput.readOnly = false;
-            classInput.readOnly = false;
-            nameInput.classList.remove('bg-slate-100', 'cursor-not-allowed');
-            classInput.classList.remove('bg-slate-100', 'cursor-not-allowed');
-        }
-        if (nis.length === 6) {
-            showNotRegisteredAlert();
-        }
+    if (identityAutoFilled) {
+        nameInput.value = '';
+        classInput.value = '';
+        identityAutoFilled = false;
+    }
+    nameInput.readOnly = false;
+    classInput.readOnly = false;
+    nameInput.classList.remove('bg-slate-100', 'cursor-not-allowed');
+    classInput.classList.remove('bg-slate-100', 'cursor-not-allowed');
+    const lookupNis = input.value;
+    if (lookupNis.length === 6) {
+        identityLookupTimer = setTimeout(async () => {
+            const res = await authApi.lookupStudentIdentity(lookupNis);
+            if (version !== identityLookupVersion || input.value !== lookupNis) return;
+            if (res.ok && res.data?.student) {
+                nameInput.value = res.data.student.name || '';
+                classInput.value = res.data.student.class || '';
+                nameInput.readOnly = true;
+                classInput.readOnly = true;
+                nameInput.classList.add('bg-slate-100', 'cursor-not-allowed');
+                classInput.classList.add('bg-slate-100', 'cursor-not-allowed');
+                identityAutoFilled = true;
+            } else if (res.status === 404) {
+                showNotRegisteredAlert();
+            } else {
+                showToast(res.data?.message || 'Identitas belum dapat diambil. Isi nama dan kelas secara manual.', 'warning');
+            }
+        }, 350);
     }
 }
 

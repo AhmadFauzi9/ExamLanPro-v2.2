@@ -5,6 +5,9 @@
 import { apiRequest } from './apiClient.js';
 
 export const authApi = {
+    async lookupStudentIdentity(nis) {
+        return apiRequest('lookup_student_identity', { method: 'POST', data: { nis } });
+    },
     /**
      * Mengambil paket kuis dan data siswa terdaftar (tanpa kunci jawaban)
      */

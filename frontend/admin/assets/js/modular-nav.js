@@ -59,6 +59,7 @@
         { key: 'bank-soal', title: 'Bank Soal', icon: 'fa-folder-plus', path: 'bank-soal/' },
         { key: 'data-siswa', title: 'Data Siswa', icon: 'fa-users', path: 'data-siswa/' },
         { key: 'hasil-ujian', title: 'Hasil Ujian', icon: 'fa-chart-line', path: 'hasil-ujian/' },
+        { key: 'arsip-hasil', title: 'Arsip Hasil Ujian', icon: 'fa-box-archive', path: 'hasil-ujian/?view=arsip' },
         { key: 'monitoring', title: 'Monitoring Ujian', icon: 'fa-tower-broadcast', path: 'monitoring/' },
         { key: 'notifikasi', title: 'Permintaan Waktu', icon: 'fa-clock-rotate-left', path: 'notifikasi/', badgeId: 'sidebar-notif-badge' },
         { key: 'audit-log', title: 'Audit Log', icon: 'fa-shield-halved', path: 'audit-log/' },
@@ -68,6 +69,7 @@
     // 4. Tentukan Menu Aktif Berdasarkan URL
     function detectActiveMenu() {
         const path = window.location.pathname.toLowerCase();
+        if (path.includes('/hasil-ujian') && new URLSearchParams(window.location.search).get('view') === 'arsip') return 'arsip-hasil';
         for (const m of MENU_ITEMS) {
             if (path.includes('/' + m.key)) return m.key;
         }

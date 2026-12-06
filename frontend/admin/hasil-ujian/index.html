@@ -120,7 +120,7 @@
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
-                                <h2 class="font-bold text-slate-800 text-sm sm:text-base leading-tight">Hasil Ujian Siswa (Rekap & Evaluasi Pasca Ujian)</h2>
+                                <h2 id="results-page-title" class="font-bold text-slate-800 text-sm sm:text-base leading-tight">Hasil Ujian Siswa (Rekap & Evaluasi Pasca Ujian)</h2>
                                 <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
                                     <i class="fa-solid fa-book-bookmark text-[9px]"></i> Buku Rekap Nilai
                                 </span>
@@ -154,6 +154,7 @@
                     <!-- Right side: Meta Info & Review Toggle Button -->
                     <div class="flex items-center gap-3 flex-wrap shrink-0 border-t lg:border-t-0 lg:border-l border-purple-200/70 pt-2.5 lg:pt-0 lg:pl-3.5">
                         <div id="res-quiz-meta-info" class="text-xs text-slate-600 flex items-center gap-2 flex-wrap"></div>
+                        <button id="archive-quiz-button" type="button" onclick="toggleResultArchive()" disabled class="btn-compact bg-slate-100 text-slate-600 border border-slate-200 font-bold"><i class="fa-solid fa-box-archive mr-1"></i> Arsipkan Hasil</button>
                         <!-- Review Jawaban Siswa Button & Standar KKM -->
                         <div id="review-control-group" class="flex items-center gap-2 flex-wrap">
                             <!-- KKM Paket Ujian di sebelah Tombol Pembahasan -->
@@ -263,6 +264,7 @@
                     </div>
                 </div>
 
+                <div id="archive-class-tabs" class="hidden flex items-center gap-1.5 flex-wrap" aria-label="Tab kelas arsip"></div>
                 <!-- Submissions Table with Nomor Urut & Pagination -->
                 <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
                     <div class="overflow-x-auto custom-scrollbar">
@@ -420,6 +422,8 @@
     <script>
         // State Management
         let allResults = [];
+        const archiveView = new URLSearchParams(window.location.search).get('view') === 'arsip';
+        let archiveClass = 'all';
         let filteredResults = [];
         let currentPage = 1;
         let perPage = 20;
@@ -432,6 +436,7 @@
 
         // Inisialisasi Halaman
         document.addEventListener('DOMContentLoaded', async () => {
+            if (archiveView) document.getElementById('results-page-title').textContent = 'Arsip Hasil Ujian';
             const ok = await checkServerSession(loadResultsData);
             if (ok) {
                 await loadResultsData();
@@ -568,6 +573,7 @@
                 });
             });
             
+            allResults = allResults.filter(r => !!(dbData.archived_result_quizzes || {})[r.code || r.quiz_id || ''] === archiveView);
             // Populate Quiz & Class Filters (hanya saat inisialisasi / manual refresh)
             if (!silent) {
                 populateQuizFilter();
@@ -787,7 +793,7 @@
             const passRate = total ? Math.round((passed / total) * 100) : 0;
 
             const sumKkmLabel = document.getElementById('sum-kkm-label');
-            const quizzes = dbData.questions || [];
+            const quizzes = (dbData.questions || []).filter(q => !!(dbData.archived_result_quizzes || {})[q.id] === archiveView);
             if (sumKkmLabel) {
                 if (quizzes.length === 0) {
                     sumKkmLabel.textContent = '-';
@@ -875,7 +881,7 @@
             const select = document.getElementById('teacher-quiz-filter');
             if (!select) return;
             const currentVal = select.value || '';
-            const quizzes = dbData.questions || [];
+            const quizzes = (dbData.questions || []).filter(q => !!(dbData.archived_result_quizzes || {})[q.id] === archiveView);
 
             let html = '';
             if (quizzes.length === 0) {
@@ -901,13 +907,59 @@
 
             updateResQuizMeta();
             updateTeacherReviewControl();
+            updateArchiveButton();
         }
 
         function onResQuizChange() {
+            archiveClass = 'all';
+            updateArchiveButton();
             updateResQuizMeta();
             updateTeacherReviewControl();
             populateClassFilter();
             updateSummaryCards();
+            handleResultsFilter(true);
+        }
+
+        function updateArchiveButton() {
+            const button = document.getElementById('archive-quiz-button');
+            const quizId = document.getElementById('teacher-quiz-filter')?.value || 'all';
+            button.disabled = quizId === 'all';
+            button.innerHTML = archiveView ? '<i class="fa-solid fa-box-open mr-1"></i> Kembalikan Hasil' : '<i class="fa-solid fa-box-archive mr-1"></i> Arsipkan Hasil';
+            button.title = button.disabled ? 'Pilih satu paket ujian terlebih dahulu' : (archiveView ? 'Kembalikan hasil paket ke Hasil Ujian' : 'Arsipkan hasil paket ini');
+        }
+
+        async function toggleResultArchive() {
+            const button = document.getElementById('archive-quiz-button');
+            const quizId = document.getElementById('teacher-quiz-filter')?.value || 'all';
+            if (button.disabled || quizId === 'all') return;
+            const quiz = (dbData.questions || []).find(q => String(q.id) === quizId);
+            const action = archiveView ? 'mengembalikan' : 'mengarsipkan';
+            if (!await appConfirm(`Yakin ingin ${action} hasil paket ${quiz?.title || quizId}? Hasil susulan dan remedial akan mengikuti status paket ini.`, 'Arsip Hasil Ujian', 'Batal', 'Ya, Lanjutkan')) return;
+            button.disabled = true;
+            try {
+                const res = await fetch(`${API_URL}?action=set_result_archive`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quiz_id: quizId, archived: !archiveView }) });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') throw new Error(data.message || 'Gagal mengubah arsip.');
+                selectedKeys.clear();
+                archiveClass = 'all';
+                await loadResultsData();
+                appToast(data.message);
+            } catch (err) {
+                appAlert(err.message || 'Gagal mengubah arsip.', 'Gagal');
+            } finally { updateArchiveButton(); }
+        }
+
+        function renderArchiveClassTabs(quizId) {
+            const container = document.getElementById('archive-class-tabs');
+            if (!archiveView) { container.classList.add('hidden'); return; }
+            container.classList.remove('hidden');
+            const classes = Array.from(new Set(allResults.filter(r => quizId === 'all' || String(r.code || r.quiz_id || '') === quizId).map(r => String(r.class || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            if (archiveClass !== 'all' && !classes.includes(archiveClass)) archiveClass = 'all';
+            container.innerHTML = [['all', 'Semua Kelas'], ...classes.map(c => [c, c])].map(([value, label]) => `<button type="button" data-class="${escapeHtml(value)}" onclick="selectArchiveClass(this.dataset.class)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold ${archiveClass === value ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${escapeHtml(label)}</button>`).join('');
+        }
+
+        function selectArchiveClass(value) {
+            archiveClass = value;
             handleResultsFilter(true);
         }
 
@@ -1044,7 +1096,7 @@
             let baseResults = allResults.filter(r => {
                 const matchQuiz = (filterQuiz === 'all' || r.code === filterQuiz || r.quiz_id === filterQuiz);
                 const matchClass = isStudentInClassFilter(r.class, fClass, fSection);
-                return matchQuiz && matchClass;
+                return matchQuiz && matchClass && (archiveClass === 'all' || String(r.class || '').trim() === archiveClass);
             });
 
             // 2. Kumpulkan siswa yang BELUM MENGIKUTI UJIAN
@@ -1081,6 +1133,8 @@
                 });
             }
 
+            if (archiveView && archiveClass !== 'all') notTakenList = notTakenList.filter(s => String(s.class || '').trim() === archiveClass);
+            renderArchiveClassTabs(filterQuiz);
             // 3. Gabungkan baseResults dan notTakenList
             let unified = [...baseResults, ...notTakenList];
 
@@ -1609,6 +1663,10 @@
         }
 
         async function clearSubmissions() {
+            if (Object.values(dbData.archived_result_quizzes || {}).some(Boolean)) {
+                appAlert('Reset semua hasil tidak tersedia selama masih ada paket di arsip. Gunakan hapus terpilih untuk hasil yang ingin dihapus.', 'Arsip Hasil Ujian');
+                return;
+            }
             if (!await appConfirm('Hapus seluruh rekap hasil pengerjaan siswa dari database server? Tindakan ini tidak dapat dibatalkan.', 'Reset Semua Hasil', 'Batal', 'Reset Semua')) return;
             try {
                 const res = await fetch(`${API_URL}?action=clear_results`, { method: 'POST', credentials: 'same-origin' });
@@ -1626,7 +1684,7 @@
             const filterQuiz = document.getElementById('teacher-quiz-filter')?.value || 'all';
             const fClass = document.getElementById('results-filter-class')?.value || 'all';
             const fSection = document.getElementById('results-filter-section')?.value || 'all';
-            const hasClassFilter = (fClass !== 'all' || fSection !== 'all');
+            const hasClassFilter = (fClass !== 'all' || fSection !== 'all') && !(archiveView && archiveClass !== 'all');
             const activeClassName = getActiveFilterClassName();
             const currentClass = activeClassName;
             const sortMode = document.getElementById('results-sort')?.value || 'nis_asc';
@@ -1739,7 +1797,7 @@
                 });
             } else {
                 // SEMUA KELAS (Jika user memilih tetap ekspor semua)
-                const dataToExport = filteredResults.length ? filteredResults : allResults;
+                const dataToExport = archiveView && archiveClass !== 'all' ? filteredResults : (filteredResults.length ? filteredResults : allResults);
                 if (!dataToExport.length) {
                     appAlert("Belum ada data hasil ujian untuk diekspor!");
                     return;
@@ -1845,8 +1903,8 @@
             const filterQuiz = document.getElementById('teacher-quiz-filter')?.value || 'all';
             const fClass = document.getElementById('results-filter-class')?.value || 'all';
             const fSection = document.getElementById('results-filter-section')?.value || 'all';
-            const hasClassFilter = (fClass !== 'all' || fSection !== 'all');
-            const currentClass = getActiveFilterClassName();
+            const hasClassFilter = (fClass !== 'all' || fSection !== 'all') && !(archiveView && archiveClass !== 'all');
+            const currentClass = archiveView && archiveClass !== 'all' ? archiveClass : getActiveFilterClassName();
             const currentQuizTitle = document.getElementById('teacher-quiz-filter')?.selectedOptions[0]?.text || 'Semua Paket Ujian';
             const printDate = new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
             const activeKkm = getQuizKkm(filterQuiz);
