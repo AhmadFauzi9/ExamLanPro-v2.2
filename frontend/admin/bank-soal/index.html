@@ -566,12 +566,14 @@
 
             container.innerHTML = filteredQuizzes.map((q, idx) => {
                 const themeIdx = allQuizzes.findIndex(item => item.id === q.id);
-                const theme = QUIZ_CARD_THEMES[(themeIdx >= 0 ? themeIdx : idx) % QUIZ_CARD_THEMES.length];
                 const qCount = (q.questions || []).length;
                 const isDraft = (q.status || 'ACTIVE') === 'DRAFT';
+                const theme = isDraft
+                    ? { bg: 'bg-slate-200', border: 'border-slate-300', hoverBorder: 'hover:border-slate-400', btnText: 'text-slate-600' }
+                    : QUIZ_CARD_THEMES[(themeIdx >= 0 ? themeIdx : idx) % QUIZ_CARD_THEMES.length];
                 const statusBadge = isDraft
-                    ? '<span class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full border border-slate-200">DRAF</span>'
-                    : '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full border border-emerald-200">AKTIF</span>';
+                    ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700"><span class="h-1.5 w-1.5 rounded-full bg-slate-500" aria-hidden="true"></span>DRAF</span>'
+                    : '<span class="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-800"><span class="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true"></span>AKTIF</span>';
 
                 const maxQ = (q.max_questions && q.max_questions > 0) ? parseInt(q.max_questions) : 0;
                 const isSubset = (maxQ > 0 && maxQ < qCount);
@@ -623,22 +625,22 @@
                                 </div>
                                 <div class="flex items-center gap-1.5 shrink-0">
                                     ${statusBadge}
-                                    <button type="button" data-quiz-id="${escapeHtml(q.id)}" data-current-status="${isDraft ? 'DRAFT' : 'ACTIVE'}" onclick="toggleQuizStatus(this)" class="px-2 py-1 rounded-lg border text-[10px] font-bold transition ${isDraft ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}" title="${isDraft ? 'Aktifkan paket kuis' : 'Jadikan paket kuis draf'}">${isDraft ? 'Aktifkan' : 'Jadikan Draf'}</button>
+                                    <button type="button" role="switch" aria-checked="${isDraft ? 'false' : 'true'}" aria-label="${isDraft ? 'Aktifkan paket kuis' : 'Jadikan paket kuis draf'}" data-quiz-id="${escapeHtml(q.id)}" data-current-status="${isDraft ? 'DRAFT' : 'ACTIVE'}" onclick="toggleQuizStatus(this)" class="inline-flex h-6 w-11 items-center rounded-full border-2 border-white p-0.5 shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50 ${isDraft ? 'justify-start bg-slate-400' : 'justify-end bg-emerald-600'}" title="${isDraft ? 'Aktifkan paket kuis' : 'Jadikan paket kuis draf'}"><span class="h-4 w-4 rounded-full bg-white shadow" aria-hidden="true"></span></button>
                                 </div>
                             </div>
 
                             <div>
-                                <h3 class="font-bold text-white text-sm sm:text-[15px] leading-snug line-clamp-2 transition" title="${escapeHtml(q.title)}">
+                                <h3 class="font-bold ${isDraft ? 'text-slate-700' : 'text-white'} text-sm sm:text-[15px] leading-snug line-clamp-2 transition" title="${escapeHtml(q.title)}">
                                     ${escapeHtml(q.title)}
                                 </h3>
-                                <p class="text-[11px] text-white/80 mt-1 flex items-center gap-1.5">
-                                    <span class="inline-flex items-center gap-1 text-white/90 font-medium"><i class="fa-solid fa-shapes text-white/70 text-[10px]"></i> ${typeName}</span>
+                                <p class="text-[11px] mt-1 flex items-center gap-1.5">
+                                    <span class="inline-flex items-center gap-1 ${isDraft ? 'text-slate-600' : 'text-white/90'} font-medium"><i class="fa-solid fa-shapes ${isDraft ? 'text-slate-500' : 'text-white/70'} text-[10px]"></i> ${typeName}</span>
                                 </p>
                             </div>
                         </div>
 
                         <!-- Info Box: Soal Aktif per Total Soal & Durasi Waktu -->
-                        <div class="bg-white rounded-xl p-3 border border-white/40 space-y-2.5 shadow-2xs">
+                        <div class="${isDraft ? 'bg-slate-50 opacity-90' : 'bg-white'} rounded-xl p-3 border border-white/40 space-y-2.5 shadow-2xs">
                             <div class="flex items-center justify-between gap-2 text-xs">
                                 <!-- Info Soal Aktif per Total Soal -->
                                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
